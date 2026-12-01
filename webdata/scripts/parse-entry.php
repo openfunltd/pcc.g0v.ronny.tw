@@ -51,6 +51,9 @@ while (true) {
             $obj = json_decode(gzdecode(file_get_contents($entry_target)));
             if ($obj->type == '政府電子採購網' or $obj->type == '◎' or is_numeric($obj->type)) {
                 // no continue
+            } else if (property_exists($obj, 'fetched_at') and strtotime($obj->fetched_at) < filemtime($entry_source)) {
+                // crawl-entry.php 之後重新下載過（例如原本抓到空殼頁或錯誤頁），JSON 已過期，要重新解析
+                // （20241223-TIQ-1-70659801 就是 HTML 修好了、JSON 還停在舊的「公告」頁，導致 import.php 整天匯入失敗）
             } else if (property_exists($obj, 'fetched_at') and $obj->fetched_at != '1970-01-01T08:00:00+08:00') {
                 continue;
             }
