@@ -829,6 +829,8 @@ class ApiController extends Pix_Controller
         }
 
         $result = new StdClass;
+        // 該日沒有資料（假日或尚未匯入）時回空陣列；沒初始化的話 count(null) 在 PHP 8 會丟 TypeError 變成 500
+        $result->records = array();
         foreach ($entities as $entity) {
             $record = $entity->toArray();
             $record['brief'] = json_decode($record['brief']);
