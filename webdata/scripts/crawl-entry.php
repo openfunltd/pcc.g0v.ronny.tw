@@ -10,6 +10,28 @@ $end_date = $_SERVER['argv'][2] ? strtotime($_SERVER['argv'][2]) : 0;
 $sleep_time = 100;
 #$now = strtotime('2017/1/1');
 
+// 採購網偶爾會回一個「版面完整、有 </html>，但所有欄位都是空的」空殼頁
+// （例如 2026-12-01 的 TIQ-1-71180739.xml），存下來後 Parser 會丟例外讓 parse-entry.php 中止。
+// 判斷方式：頁面上有「機關代碼」或「標案案號」欄位，但值（去掉 HTML tag 後）是空的。
+$empty_shell_max_retry = 3;     // 同一筆最多重抓幾次
+$empty_shell_retry_wait = 30;   // 每次重抓前等幾秒
+$empty_shell_failed = [];       // 重抓到上限仍是空殼的標案
+$empty_shell_retry = [];        // record => 已重抓次數
+$is_empty_shell = function ($content) {
+    if (!preg_match_all('#>\s*(機關代碼|標案案號)\s*</td>\s*<td[^>]*>(.*?)</td>#su', $content, $matches)) {
+        return false;
+    }
+    foreach ($matches[2] as $value) {
+        if (trim(html_entity_decode(strip_tags($value))) === '') {
+            return true;
+        }
+    }
+    return false;
+};
+// 重抓到上限還是空殼時，把清單寫到這個檔案，hourly-run.php 會附在 Slack 失敗通知裡
+$empty_shell_report_file = getcwd() . '/crawl-entry-empty-shell.txt';
+@unlink($empty_shell_report_file);
+
 $hack_captcha = function($content, $if_id) {
     // id = /tps/tpam/validate.do?id=k9SbtD25s6r0Msvd4z52WaOBJnYw8F
     preg_match('#/tps/validate/check\?id=([^&"]*)#', $content, $matches);
@@ -236,6 +258,8 @@ while ($now >= $end_date) {
         } else if (strpos($old_content, '錯誤訊息') !== FALSE ){
         } elseif (strpos($old_content, '</html>') === false) { //
         } elseif (preg_match('#<div class="title_1">\s+公告\s+</div>#', $old_content)) {
+        } elseif ($is_empty_shell($old_content)) { // 欄位全空的空殼頁
+            error_log("{$entry_target} 是空殼頁，重新抓取");
         } else {
             continue;
         }
@@ -307,6 +331,19 @@ while ($now >= $end_date) {
             //sleep(10);
             $seq --;
             continue;
+        } elseif ($is_empty_shell($output)) {
+            $empty_shell_retry[$record] = ($empty_shell_retry[$record] ?? 0) + 1;
+            if ($empty_shell_retry[$record] <= $empty_shell_max_retry) {
+                error_log("{$ymd} {$record} {$url} 抓到空殼頁，{$empty_shell_retry_wait} 秒後重抓（第 {$empty_shell_retry[$record]}/{$empty_shell_max_retry} 次，proxy_port={$proxy_port}）");
+                sleep($empty_shell_retry_wait);
+                $seq --;
+                continue;
+            }
+            // 重抓到上限還是空殼：不存檔（避免 parse-entry.php 中止），繼續抓其他筆，
+            // 最後整支程式以非 0 結束，讓 hourly-run.php 停止後續匯入並發 Slack 警告
+            error_log("{$ymd} {$record} {$url} 重抓 {$empty_shell_max_retry} 次仍是空殼頁，放棄");
+            $empty_shell_failed[] = $url;
+            continue;
         }
 
         if (strlen($output)) {
@@ -321,4 +358,11 @@ while ($now >= $end_date) {
         usleep($sleep_time * 100000 / $if_count);
     }
     error_log("crawled {$ymd} " . $total);
+}
+
+if ($empty_shell_failed) {
+    file_put_contents($empty_shell_report_file, implode("\n", $empty_shell_failed) . "\n");
+    error_log(sprintf("有 %d 筆標案重抓 %d 次仍是空殼頁，請確認採購網是否改版或該公告異常：\n%s",
+        count($empty_shell_failed), $empty_shell_max_retry, implode("\n", $empty_shell_failed)));
+    exit(2);
 }
