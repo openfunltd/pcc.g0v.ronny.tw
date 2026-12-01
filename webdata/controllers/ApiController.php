@@ -15,8 +15,16 @@ class ApiController extends Pix_Controller
      */
     protected function _columnsError($error_code, $message, $extra = array())
     {
-        OpenFunAPIHelper::apiDone(['http_status' => 400]);
-        http_response_code(400);
+        $this->_errorResponse(400, $error_code, $message, $extra);
+    }
+
+    /**
+     * 回傳 JSON 錯誤並寫入 usage log。message 用自然語言說明原因與下一步，讓呼叫端（包含 AI agent）知道怎麼修正
+     */
+    protected function _errorResponse($status, $error_code, $message, $extra = array())
+    {
+        OpenFunAPIHelper::apiDone(['http_status' => $status]);
+        http_response_code($status);
         header('Content-Type: application/json');
         echo json_encode(array_merge(array(
             'error' => true,
@@ -1479,6 +1487,8 @@ class ApiController extends Pix_Controller
      *       ),
      *     ),
      *   ),
+     *   @OA\Response( response="400", description="缺少 unit_id 或 job_number（error_code: missing_parameter）" ),
+     *   @OA\Response( response="404", description="查無資料（error_code: unit_not_found 或 tender_not_found）；同一案號出現在其他機關時，matched_units 會列出 unit_id 與 tender_api_url" ),
      * )
      */
     public function tenderAction()
@@ -1487,14 +1497,45 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "tender",
         ]);
-        $oid = strval($_GET['unit_id']);
-        $job_number = strval($_GET['job_number']);
+        $oid = trim(strval($_GET['unit_id'] ?? ''));
+        $job_number = trim(strval($_GET['job_number'] ?? ''));
+        if ($oid === '' or $job_number === '') {
+            $this->_errorResponse(400, 'missing_parameter',
+                'unit_id（機關代碼）與 job_number（標案案號）都是必填參數。可以從 searchbytitle、listbyunit 等 API 回傳的 unit_id、job_number 或 tender_api_url 取得正確的值。');
+        }
 
-        $entities = Entity::search(array('oid' => $oid, 'job_number' => $job_number))->order('date ASC');
-        $unit_name = Unit::find($oid)->name;
+        $entities = Entity::search(array('oid' => $oid, 'job_number' => $job_number))->order('date ASC')->toRowArray();
+        $unit = Unit::find($oid);
+        $unit_name = $unit ? $unit->name : null;
+
+        if (!$entities) {
+            // 查無資料回 404（以前會因 count(null) 變成 500，部分呼叫端遇到 5xx 會一直重試）
+            $db = Entity::getDb();
+            $other_units = array();
+            $res = $db->query(sprintf("SELECT DISTINCT oid FROM entity WHERE job_number = %s ORDER BY oid LIMIT 20",
+                $db->quoteWithColumn('', $job_number)));
+            while ($row = $res->fetch_assoc()) {
+                $other_units[] = array(
+                    'unit_id' => $row['oid'],
+                    'tender_api_url' => $this->base . '/api/tender?unit_id=' . urlencode($row['oid']) . '&job_number=' . urlencode($job_number),
+                );
+            }
+            if (!$unit) {
+                $message = sprintf('找不到機關代碼 unit_id=%s。unit_id 是點號分隔的機關代碼（例如 3.76.47），不是機關名稱；請先用 /api/unit 查詢，或使用 searchbytitle、listbyunit 等 API 回傳的 unit_id。', $oid);
+            } else {
+                $message = sprintf('機關 %s（unit_id=%s）底下沒有標案案號 job_number=%s 的公告。', $unit_name, $oid, $job_number);
+            }
+            if ($other_units) {
+                $message .= sprintf('這個標案案號出現在其他機關底下（unit_id：%s），請改用 matched_units 裡的 tender_api_url 查詢。',
+                    implode('、', array_column($other_units, 'unit_id')));
+            }
+            $this->_errorResponse(404, $unit ? 'tender_not_found' : 'unit_not_found', $message,
+                $other_units ? array('matched_units' => $other_units) : array());
+        }
 
         $result = new StdClass;
         $result->unit_name = $unit_name;
+        $result->records = array();
         foreach ($entities as $entity) {
             $record = $entity->toArray();
             $record['brief'] = json_decode($record['brief']);

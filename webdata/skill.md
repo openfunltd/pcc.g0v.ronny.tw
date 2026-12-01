@@ -64,7 +64,7 @@ curl -X POST https://data.openfun.tw/api/v1/auth/token \
 | GET | `/api/listbydate` | 列出特定日期的標案公告列表 | `date`（必填，`YYYYMMDD`）、`columns[]`（選填） |
 | GET | `/api/listbyunit` | 列出特定機關的標案公告列表（依日期新到舊）。每筆另有 `dept_name`（機關資料:單位名稱）、`award_amount`（總決標金額）、`budget_amount`（預算金額），金額為整數（元），沒有或不公開時為 `null`；有帶 `unit_name` 時頂層另有 `matched_units`（比對到的機關清單） | `unit_id`（機關代碼，也可以帶人事總處 10 碼代碼，見上方說明）或 `unit_name`（機關名稱前綴，最多比對 500 個機關），至少帶一個，兩個都帶時只列 `unit_id` 範圍內（`include_children=1` 時含下屬機關）名稱符合前綴的機關；`include_children`（選填，`1` 時含下屬機關）、`date_from`/`date_to`（選填，`YYYYMMDD`，含當天）、`dept_name`（選填，機關資料:單位名稱前綴）、`type`（選填，公告類型完全比對，例如 `決標公告`）、`limit`（選填，1~1000，預設 1000）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/unitstat` | 機關標案統計：各年度標案數（以 `job_number` 去重）/公告數/決標件數/決標金額、得標廠商排行（統編、名稱、件數、金額）、範圍內出現過的單位名稱與件數 | 範圍參數同 `listbyunit`（`unit_id`/`unit_name`/`include_children`/`dept_name`/`date_from`/`date_to`）；`top`（選填，得標廠商排行筆數 1~100，預設 20）、`winner_sort`（選填，`amount` 預設或 `count`）。決標件數、金額與得標廠商只計「決標公告」，不含更正決標公告與定期彙送；總決標金額不公開的件數另列在 `award_amount_unknown`。相同參數的結果會快取一天，`computed_at` 是實際計算時間 |
-| GET | `/api/tender` | 取得某個標案代碼的完整公告詳細資料（含歷次公告） | `unit_id`（必填）、`job_number`（必填，標案代碼） |
+| GET | `/api/tender` | 取得某個標案代碼的完整公告詳細資料（含歷次公告） | `unit_id`（必填）、`job_number`（必填，標案代碼）。缺參數回 `400`；查無資料回 `404`，`error_code` 為 `unit_not_found`（機關代碼不存在）或 `tender_not_found`（該機關沒有這個案號），若同一案號出現在其他機關，回應的 `matched_units` 會列出可改查的 `tender_api_url` |
 | GET | `/api/searchallspecialbudget` | 列出資料庫中所有特別預算名稱 | 無 |
 | GET | `/api/searchbyspecialbudget` | 搜尋特定特別預算底下的標案 | `query`（必填，特別預算精確名稱，見上方注意事項）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/searchbyrefusedvendor` 🔒需要 Token | 依公司名稱查詢是否曾有拒絕往來廠商名單公告記錄 | `query`（必填，公司名稱）、`page`（選填，預設 1）、`columns[]`（選填） |

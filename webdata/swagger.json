@@ -2097,6 +2097,12 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "缺少 unit_id 或 job_number（error_code: missing_parameter）"
+                    },
+                    "404": {
+                        "description": "查無資料（error_code: unit_not_found 或 tender_not_found）；同一案號出現在其他機關時，matched_units 會列出 unit_id 與 tender_api_url"
                     }
                 }
             }
