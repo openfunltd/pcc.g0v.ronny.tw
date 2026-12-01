@@ -4,12 +4,20 @@
  * 歐噴公司各 API 服務共用的 token 驗證與使用記錄輔助類別。
  *
  * 使用方式：
+ *   0. 在 bootstrap 呼叫 OpenFunAPIHelper::setInternalSecret($VERIFY_TOKEN_SECRET);
+ *      （與本服務呼叫 portal verify_token 用的是同一把 secret。設定後，portal MCP 轉送的請求
+ *       ——帶正確的 X-Internal-Secret ＋ X-OpenFun-Client-IP——usage log 會記呼叫端 IP 並標 via=portal-mcp；
+ *       不設定就一律不採用這兩個標頭）
  *   1. 在 bootstrap 呼叫 OpenFunAPIHelper::setUsageLogPath('/path/to/log/dir');
- *   2. 每支 API action 最開頭呼叫 OpenFunAPIHelper::checkUsage(['service' => 'pcc-api', ...]);
+ *   2. 每支 API action 最開頭呼叫 OpenFunAPIHelper::checkUsage(['service' => 'example-api', ...]);
  *   3. 回傳資料前呼叫 OpenFunAPIHelper::apiDone(['size' => $bytes, 'count' => $n]);
  *
  * 前提：nginx gateway 已透過 verify_token.lua 驗證 token，
  * 並將 verify_token 回傳的 JSON 以 Base64URL 編碼後放入 X-Token-Info header。
+ *
+ * token_type：api、oauth（Claude 連接器等 OAuth 授權，2026-12 起）同等對待；只有 frontend 有額外的來源限制。
+ *
+ * 版本：2026-12-01（加 setInternalSecret、portal MCP 呼叫端 IP、hasToken）
  */
 class OpenFunAPIHelper
 {
@@ -17,6 +25,29 @@ class OpenFunAPIHelper
     protected static $_token_info = null;
     protected static $_options    = null;
     protected static $_start_time = null;
+    protected static $_internal_secret = null;
+
+    /** 本服務的 VERIFY_TOKEN_SECRET；用來驗證 portal MCP 轉送請求帶的 X-Internal-Secret */
+    public static function setInternalSecret(string $secret): void
+    {
+        self::$_internal_secret = $secret !== '' ? $secret : null;
+    }
+
+    /**
+     * 呼叫端 IP：portal MCP 轉送（X-Internal-Secret 與本服務 secret 相等，且 X-OpenFun-Client-IP 是合法 IP）
+     * 時用該 IP，回 [ip, 'portal-mcp']；否則回 [REMOTE_ADDR, null]。驗不過不拒絕請求、不寫 warning。
+     */
+    public static function clientIp(): array
+    {
+        $remote = $_SERVER['REMOTE_ADDR'] ?? null;
+        $secret = $_SERVER['HTTP_X_INTERNAL_SECRET'] ?? '';
+        $client = trim((string)($_SERVER['HTTP_X_OPENFUN_CLIENT_IP'] ?? ''));
+        if (self::$_internal_secret !== null && $secret !== '' && hash_equals(self::$_internal_secret, $secret)
+            && filter_var($client, FILTER_VALIDATE_IP)) {
+            return [$client, 'portal-mcp'];
+        }
+        return [$remote, null];
+    }
 
     public static function setUsageLogPath(string $path): void
     {
@@ -27,7 +58,7 @@ class OpenFunAPIHelper
      * 在每支 API action 最開頭呼叫。
      *
      * $options:
-     *   'service' => string  本服務識別符，用於 scope 比對（如 'pcc-api'）
+     *   'service' => string  本服務識別符，用於 scope 比對（如 'example-api'）
      *   其餘 key 會保留到 $_options 供 apiDone() 讀取
      */
     public static function checkUsage(array $options): void
@@ -92,7 +123,8 @@ class OpenFunAPIHelper
     }
 
     /**
-     * 這次請求是否帶有效的歐噴 token（要在 checkUsage() 之後呼叫）
+     * 這次請求是否帶有效的歐噴 token（要在 checkUsage() 之後呼叫），
+     * 例如依有無 token 給不同的參數上限。
      */
     public static function hasToken(): bool
     {
@@ -127,12 +159,13 @@ class OpenFunAPIHelper
         $token_hash = $sha256 !== '' ? substr($sha256, 0, 12) : null;
 
         $query_params = $_GET ?: null;
+        [$ip, $via]   = self::clientIp();
 
         $entry = [
             '_time'        => $time_str,
             '_msg'         => 'api request',
             'service'      => self::$_options['service']   ?? 'unknown',
-            'ip'           => $_SERVER['REMOTE_ADDR']       ?? null,
+            'ip'           => $ip,
             'user_agent'   => $_SERVER['HTTP_USER_AGENT']   ?? null,
             'referer'      => $_SERVER['HTTP_REFERER']       ?? null,
             'user_id'      => $info ? ($info['user_id']    ?? null) : null,
@@ -147,6 +180,7 @@ class OpenFunAPIHelper
             'response_ms'  => $response_ms,
             'query_params' => $query_params,
         ];
+        if ($via !== null) $entry['via'] = $via;
 
         $logfile = self::$_log_path . '/' . gmdate('Y-m-d') . '.log';
         @file_put_contents($logfile, json_encode($entry, JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
