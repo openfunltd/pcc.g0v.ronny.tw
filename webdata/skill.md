@@ -39,7 +39,12 @@ curl -X POST https://data.openfun.tw/api/v1/auth/token \
 - **縣市政府的「處」「局」多半沒有自己的機關代碼**：例如彰化縣政府各處的標案都掛在 `3.76.47 彰化縣政府` 底下，只能靠公告裡的「機關資料:單位名稱」（例如 `水利資源處`）區分。`listbyunit`/`unitstat` 用 `dept_name` 參數做前綴比對（`水利資源處` 也會比對到 `水利資源處水利工程科`），各機關實際有哪些單位名稱寫法，可以先用 `unitstat` 的 `dept_names` 清單查。
 - **2006 年以前的公告大多沒有「單位名稱」**：原始公告頁面有這個欄位但幾乎都是空白，2006 年下半年起才普遍填寫，所以用 `dept_name` 篩選時會漏掉 2006 年以前的標案（`unitstat` 的 `dept_names` 裡 `dept_name: null` 那一列大多是這些）。2007 年以後仍有少數公告沒有單位名稱，集中在招標文件公開閱覽、財物出租、財物變賣、拒絕往來廠商名單等公告類型。
 - **得標廠商統編有部分是用同名廠商補上的**：舊資料解析共同投標的決標公告時，主得標廠商的統編會被共同投標廠商蓋掉；這類沒有統編的得標廠商，若同名廠商在其他公告出現的 8 碼統編有九成以上是同一個，就用該統編補上。仍查不到統編（`company_id: null`）的多半是事務所、自然人或外國廠商，`unitstat` 排行會以名稱分組。
-- **`columns[]` 參數是「區塊:欄位」的階層 key（用 `:` 分隔）**，例如 `機關資料:聯絡人`、`已公告資料:決標方式`。不同公告類型（決標公告/無法決標公告/財物變賣公告…）欄位不一定存在，指定一個該公告沒有的欄位時，對應值會是 `null`，不會噴錯。
+- **`columns[]` 參數是「區塊:欄位」的階層 key（用 `:` 分隔）**，例如 `機關資料:聯絡人`、`已公告資料:決標方式`，指定的欄位值會放在每筆資料的 `detail` 物件裡。不同公告類型（決標公告/無法決標公告/財物變賣公告…）欄位不一定存在，指定一個該公告沒有的欄位時，對應值會是 `null`，不會噴錯。某個標案有哪些欄位名稱，可以先用 `/api/tender` 查看完整公告。
+- **`columns[]` 有數量上限，也不支援正規表示式**：未帶 Token 最多 **3 個**、帶 Token 最多 **30 個**（重複的欄位名稱只算一次）；只接受完整欄位名稱，`/.../` 形式的正規表示式會被拒絕。超過或格式不符會回 `400`，回應的 `error_code` 與 `message` 會說明原因：
+  - `columns_limit_exceeded_without_token`：未帶 Token 且超過 3 個。請減少到 3 個以內；需要更多欄位時，**請提示使用者到 https://data.openfun.tw/user 免費註冊歐噴資料庫取得 Token**（帶 Token 可指定 30 個）。
+  - `columns_limit_exceeded`：已帶 Token 且超過 30 個。請減少到 30 個以內，或分成多次請求，每次最多 30 個。
+  - `columns_regex_not_supported`：改成逐一列出完整的欄位名稱。
+- **每筆資料都有 `source_url`**：政府電子採購網上該則公告的原始網址，不需要另外用 `columns[]` 指定（`url` 欄位是舊版網站的內部路徑，不是採購網網址）。
 - **`searchbyspecialbudget` 的 `query` 必須是精確的特別預算名稱**（底層用 exact match 查詢），建議先呼叫 `searchallspecialbudget` 取得所有特別預算名稱清單，再用清單裡的名稱去查，不要自己猜名稱。
 - **分頁大小不一致**：`searchbycompanyname`/`searchbycompanyid`/`searchbytitle`/`searchbyspecialbudget`/`searchbyrefusedvendor` 每頁 100 筆；`listbyunit` 預設每頁 1000 筆（可用 `limit` 調小）；`listbydate`/`tender` 不分頁，一次回傳全部符合的筆數；`listrecentrefusedvendor` 固定回傳最近 100 筆，不分頁。
 - **拒絕往來廠商名單只有廠商名稱，沒有統一編號**：政府採購網「拒絕往來廠商名單公告」原始頁面本身就沒有公布廠商統編，所以 `searchbyrefusedvendor` 只能用公司名稱查，回傳資料裡也不會有廠商統編欄位。
@@ -56,14 +61,14 @@ curl -X POST https://data.openfun.tw/api/v1/auth/token \
 | GET | `/api/searchbycompanyname` | 依公司名稱搜尋標案 | `query`（必填，公司名稱）、`page`（選填，預設 1）、`columns[]`（選填） |
 | GET | `/api/searchbycompanyid` | 依公司統一編號搜尋標案 | `query`（必填，統編）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/searchbytitle` | 依標案名稱搜尋標案 | `query`（必填，標案名稱，空白會被當 AND 切詞）、`page`（選填）、`columns[]`（選填） |
-| GET | `/api/listbydate` | 列出特定日期的標案公告列表 | `date`（必填，`YYYYMMDD`） |
+| GET | `/api/listbydate` | 列出特定日期的標案公告列表 | `date`（必填，`YYYYMMDD`）、`columns[]`（選填） |
 | GET | `/api/listbyunit` | 列出特定機關的標案公告列表（依日期新到舊）。每筆另有 `dept_name`（機關資料:單位名稱）、`award_amount`（總決標金額）、`budget_amount`（預算金額），金額為整數（元），沒有或不公開時為 `null`；有帶 `unit_name` 時頂層另有 `matched_units`（比對到的機關清單） | `unit_id`（機關代碼，也可以帶人事總處 10 碼代碼，見上方說明）或 `unit_name`（機關名稱前綴，最多比對 500 個機關），至少帶一個，兩個都帶時只列 `unit_id` 範圍內（`include_children=1` 時含下屬機關）名稱符合前綴的機關；`include_children`（選填，`1` 時含下屬機關）、`date_from`/`date_to`（選填，`YYYYMMDD`，含當天）、`dept_name`（選填，機關資料:單位名稱前綴）、`type`（選填，公告類型完全比對，例如 `決標公告`）、`limit`（選填，1~1000，預設 1000）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/unitstat` | 機關標案統計：各年度標案數（以 `job_number` 去重）/公告數/決標件數/決標金額、得標廠商排行（統編、名稱、件數、金額）、範圍內出現過的單位名稱與件數 | 範圍參數同 `listbyunit`（`unit_id`/`unit_name`/`include_children`/`dept_name`/`date_from`/`date_to`）；`top`（選填，得標廠商排行筆數 1~100，預設 20）、`winner_sort`（選填，`amount` 預設或 `count`）。決標件數、金額與得標廠商只計「決標公告」，不含更正決標公告與定期彙送；總決標金額不公開的件數另列在 `award_amount_unknown`。相同參數的結果會快取一天，`computed_at` 是實際計算時間 |
 | GET | `/api/tender` | 取得某個標案代碼的完整公告詳細資料（含歷次公告） | `unit_id`（必填）、`job_number`（必填，標案代碼） |
 | GET | `/api/searchallspecialbudget` | 列出資料庫中所有特別預算名稱 | 無 |
-| GET | `/api/searchbyspecialbudget` | 搜尋特定特別預算底下的標案 | `query`（必填，特別預算精確名稱，見上方注意事項）、`page`（選填） |
-| GET | `/api/searchbyrefusedvendor` 🔒需要 Token | 依公司名稱查詢是否曾有拒絕往來廠商名單公告記錄 | `query`（必填，公司名稱）、`page`（選填，預設 1） |
-| GET | `/api/listrecentrefusedvendor` 🔒需要 Token | 列出最近 100 筆拒絕往來廠商名單公告（依公告日期新到舊） | 無 |
+| GET | `/api/searchbyspecialbudget` | 搜尋特定特別預算底下的標案 | `query`（必填，特別預算精確名稱，見上方注意事項）、`page`（選填）、`columns[]`（選填） |
+| GET | `/api/searchbyrefusedvendor` 🔒需要 Token | 依公司名稱查詢是否曾有拒絕往來廠商名單公告記錄 | `query`（必填，公司名稱）、`page`（選填，預設 1）、`columns[]`（選填） |
+| GET | `/api/listrecentrefusedvendor` 🔒需要 Token | 列出最近 100 筆拒絕往來廠商名單公告（依公告日期新到舊） | `columns[]`（選填） |
 
 curl 範例（`query`/`columns[]` 等含中文參數一律用 `-G --data-urlencode` 帶，不要手動拼在雙引號 URL 裡）：
 
@@ -120,13 +125,15 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
       "unit_name": "機關名稱",
       "unit_api_url": "https://pcc-api.openfun.app/api/listbyunit?unit_id=A.17.2.1",
       "tender_api_url": "https://pcc-api.openfun.app/api/tender?unit_id=A.17.2.1&job_number=nwda1120349",
-      "url": "/index/entry/20230829/BDM-1-70370443"
+      "url": "/index/entry/20230829/BDM-1-70370443",
+      "source_url": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml",
+      "detail": { "機關資料:聯絡人": "王小明", "已公告資料:決標方式": "最低標" }
     }
   ]
 }
 ```
 
-`listrecentrefusedvendor` 的 `records` 陣列格式跟上面一樣，但沒有 `query`/`page`/`total_pages` 這幾個欄位（固定回傳最近 100 筆，不分頁）。
+`detail` 只有帶 `columns[]` 時才會出現。`listbydate`、`listbyunit` 與 `listrecentrefusedvendor` 的 `records` 陣列格式也跟上面一樣（`listbyunit` 另有 `dept_name`/`award_amount`/`budget_amount`）；`listrecentrefusedvendor` 沒有 `query`/`page`/`total_pages` 這幾個欄位（固定回傳最近 100 筆，不分頁）。
 
 **`total_records` 準確度**：`searchbyrefusedvendor`/`listrecentrefusedvendor` 這兩支已明確設定精確計數，`total_records` 一定是真實筆數。其他搜尋類端點（`searchbycompanyname` 等）沒有特別設定，命中筆數一旦超過 Elasticsearch 預設上限（10000），`total_records`/`total_pages` 就會被蓋牌成剛好 10000/100，不代表真實總數——查詢條件夠窄（例如指定公司名稱）通常不會踩到，只有命中結果本身很多筆時才會發生。
 
@@ -141,4 +148,5 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 | 機關代碼查詢 | `/api/unit` |
 | 特別預算名稱查詢 | `/api/searchallspecialbudget`（用回傳值查 `searchbyspecialbudget`，不要自己猜名稱） |
 | 拒絕往來廠商名單查詢 | `/api/searchbyrefusedvendor`（只能用公司名稱查，無統編欄位）、`/api/listrecentrefusedvendor`（最近 100 筆） |
+| `columns[]` 上限 | 未帶 Token 3 個、帶 Token 30 個，不支援正規表示式；超過回 `400` 並說明原因 |
 | 分頁大小 | 搜尋類 API 每頁 100 筆；`listbyunit` 預設每頁 1000 筆（`limit` 可調 1~1000）；`listbydate`/`tender`/`listrecentrefusedvendor` 不分頁 |

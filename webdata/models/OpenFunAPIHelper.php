@@ -92,6 +92,14 @@ class OpenFunAPIHelper
     }
 
     /**
+     * 這次請求是否帶有效的歐噴 token（要在 checkUsage() 之後呼叫）
+     */
+    public static function hasToken(): bool
+    {
+        return self::$_token_info !== null;
+    }
+
+    /**
      * 在取得回傳資料後、送出 response 前呼叫。
      * 將此次請求記錄寫入 usage log（JSONL 格式）。
      *

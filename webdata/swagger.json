@@ -109,7 +109,7 @@
                     {
                         "name": "columns[]",
                         "in": "query",
-                        "description": "要額外多顯示詳細欄位",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
                         "required": false,
                         "schema": {
                             "type": "array",
@@ -279,6 +279,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "detail": {
                                                         "description": "This property may not necessarily appear in the response.",
                                                         "type": "object"
@@ -312,6 +317,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
                 }
             }
@@ -386,6 +394,22 @@
                             "type": "integer",
                             "example": 1
                         }
+                    },
+                    {
+                        "name": "columns[]",
+                        "in": "query",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "example": [
+                            "機關資料:聯絡人",
+                            "已公告資料:決標方式"
+                        ]
                     }
                 ],
                 "responses": {
@@ -544,6 +568,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/A.17.2.1"
@@ -551,6 +580,10 @@
                                                     "url": {
                                                         "type": "string",
                                                         "example": "/index/entry/20230829/BDM-1-70370443"
+                                                    },
+                                                    "detail": {
+                                                        "description": "有帶 columns[] 時才有，key 是指定的欄位名稱",
+                                                        "type": "object"
                                                     }
                                                 },
                                                 "type": "object"
@@ -561,6 +594,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
                 }
             }
@@ -594,18 +630,18 @@
                     {
                         "name": "columns[]",
                         "in": "query",
-                        "description": "要額外多顯示詳細欄位",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
                         "required": false,
                         "schema": {
                             "type": "array",
                             "items": {
                                 "type": "string"
-                            },
-                            "default": [
-                                "機關資料:聯絡人",
-                                "已公告資料:決標方式"
-                            ]
-                        }
+                            }
+                        },
+                        "example": [
+                            "機關資料:聯絡人",
+                            "已公告資料:決標方式"
+                        ]
                     }
                 ],
                 "responses": {
@@ -764,6 +800,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/A.17.2.1"
@@ -807,6 +848,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
                 }
             }
@@ -840,18 +884,18 @@
                     {
                         "name": "columns[]",
                         "in": "query",
-                        "description": "要額外多顯示詳細欄位",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
                         "required": false,
                         "schema": {
                             "type": "array",
                             "items": {
                                 "type": "string"
-                            },
-                            "default": [
-                                "機關資料:聯絡人",
-                                "已公告資料:決標方式"
-                            ]
-                        }
+                            }
+                        },
+                        "example": [
+                            "機關資料:聯絡人",
+                            "已公告資料:決標方式"
+                        ]
                     }
                 ],
                 "responses": {
@@ -1010,6 +1054,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/A.17.2.1"
@@ -1053,6 +1102,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
                 }
             }
@@ -1072,6 +1124,22 @@
                             "type": "integer"
                         },
                         "example": 20120701
+                    },
+                    {
+                        "name": "columns[]",
+                        "in": "query",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "example": [
+                            "機關資料:聯絡人",
+                            "已公告資料:決標方式"
+                        ]
                     }
                 ],
                 "responses": {
@@ -1210,6 +1278,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/A.17.2.1"
@@ -1217,6 +1290,10 @@
                                                     "url": {
                                                         "type": "string",
                                                         "example": "/index/entry/20230829/BDM-1-70370443"
+                                                    },
+                                                    "detail": {
+                                                        "description": "有帶 columns[] 時才有，key 是指定的欄位名稱",
+                                                        "type": "object"
                                                     }
                                                 },
                                                 "type": "object"
@@ -1227,6 +1304,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
                 }
             }
@@ -1359,7 +1439,7 @@
                     {
                         "name": "columns[]",
                         "in": "query",
-                        "description": "要額外多顯示詳細欄位",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
                         "required": false,
                         "schema": {
                             "type": "array",
@@ -1578,6 +1658,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/A.17.2.1"
@@ -1585,6 +1670,10 @@
                                                     "url": {
                                                         "type": "string",
                                                         "example": "/index/entry/20230829/BDM-1-70370443"
+                                                    },
+                                                    "detail": {
+                                                        "description": "有帶 columns[] 時才有，key 是指定的欄位名稱",
+                                                        "type": "object"
                                                     }
                                                 },
                                                 "type": "object"
@@ -1595,6 +1684,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
                 }
             }
@@ -2034,6 +2126,22 @@
                             "type": "integer"
                         },
                         "example": 1
+                    },
+                    {
+                        "name": "columns[]",
+                        "in": "query",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "example": [
+                            "機關資料:聯絡人",
+                            "已公告資料:決標方式"
+                        ]
                     }
                 ],
                 "responses": {
@@ -2108,6 +2216,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=3.5.10.100&job_number=JE14282P236"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/3.5.10.100"
@@ -2115,6 +2228,10 @@
                                                     "url": {
                                                         "type": "string",
                                                         "example": "/index/entry/20260908/RML-1-70008731"
+                                                    },
+                                                    "detail": {
+                                                        "description": "有帶 columns[] 時才有，key 是指定的欄位名稱",
+                                                        "type": "object"
                                                     }
                                                 },
                                                 "type": "object"
@@ -2200,6 +2317,11 @@
                                                         "type": "string",
                                                         "example": "https://pcc.g0v.ronny.tw/api/tender?unit_id=3.5.10.100&job_number=JE14282P236"
                                                     },
+                                                    "source_url": {
+                                                        "type": "string",
+                                                        "description": "政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+                                                        "example": "https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"
+                                                    },
                                                     "unit_url": {
                                                         "type": "string",
                                                         "example": "/index/unit/3.5.10.100"
@@ -2207,6 +2329,10 @@
                                                     "url": {
                                                         "type": "string",
                                                         "example": "/index/entry/20260908/RML-1-70008731"
+                                                    },
+                                                    "detail": {
+                                                        "description": "有帶 columns[] 時才有，key 是指定的欄位名稱",
+                                                        "type": "object"
                                                     }
                                                 },
                                                 "type": "object"
@@ -2220,8 +2346,29 @@
                     },
                     "401": {
                         "description": "缺少或無效的歐噴 token"
+                    },
+                    "400": {
+                        "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "name": "columns[]",
+                        "in": "query",
+                        "description": "要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "example": [
+                            "機關資料:聯絡人",
+                            "已公告資料:決標方式"
+                        ]
+                    }
+                ]
             }
         }
     }

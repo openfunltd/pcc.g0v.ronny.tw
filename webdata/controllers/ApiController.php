@@ -5,6 +5,132 @@
  */
 class ApiController extends Pix_Controller
 {
+    // columns[] 欄位數上限（經濟考量：歐噴資料庫以每日存取筆數計量，超過要談商業合作）
+    const COLUMNS_LIMIT_GUEST = 3;
+    const COLUMNS_LIMIT_TOKEN = 30;
+
+    /**
+     * columns[] 不符規定時回 400。message 用自然語言說明原因與修正方式，
+     * 讓呼叫端（包含 AI agent）知道要減少欄位，還是要請使用者註冊歐噴資料庫取得 token。
+     */
+    protected function _columnsError($error_code, $message, $extra = array())
+    {
+        OpenFunAPIHelper::apiDone(['http_status' => 400]);
+        http_response_code(400);
+        header('Content-Type: application/json');
+        echo json_encode(array_merge(array(
+            'error' => true,
+            'error_code' => $error_code,
+            'message' => $message,
+        ), $extra), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    /**
+     * 解析並檢查 columns[]（要額外顯示的詳細欄位），沒帶時回傳 null。
+     * - 只接受完整欄位名稱，不支援正規表示式（比對全部欄位的 pattern 會一次拿到所有欄位，等於沒有上限）
+     * - 重複的欄位名稱只算一次
+     * - 未帶歐噴 token 最多 COLUMNS_LIMIT_GUEST 個，帶 token 最多 COLUMNS_LIMIT_TOKEN 個
+     */
+    protected function _getColumns()
+    {
+        if (!array_key_exists('columns', $_GET)) {
+            return null;
+        }
+        $example = 'columns[]=機關資料:機關名稱&columns[]=採購資料:預算金額';
+        $columns = array();
+        foreach ((array)$_GET['columns'] as $column) {
+            if (!is_string($column)) {
+                $this->_columnsError('columns_invalid', "columns[] 的每個值都必須是一個欄位名稱字串，例如 {$example}。");
+            }
+            $column = trim($column);
+            if ($column === '') {
+                continue;
+            }
+            if ($column[0] === '/') {
+                $this->_columnsError('columns_regex_not_supported', sprintf(
+                    'columns[] 不支援正規表示式（收到「%s」）。請改成逐一列出完整的欄位名稱，例如 %s；可以先用 /api/tender 查看單一標案有哪些欄位名稱。',
+                    $column, $example
+                ));
+            }
+            $columns[$column] = true;
+        }
+        $columns = array_keys($columns);
+        $count = count($columns);
+
+        if (OpenFunAPIHelper::hasToken()) {
+            if ($count > self::COLUMNS_LIMIT_TOKEN) {
+                $this->_columnsError('columns_limit_exceeded', sprintf(
+                    'columns[] 最多只能指定 %d 個欄位，這次指定了 %d 個。請減少到 %d 個以內；需要更多欄位時，請分成多次請求，每次最多 %d 個。',
+                    self::COLUMNS_LIMIT_TOKEN, $count, self::COLUMNS_LIMIT_TOKEN, self::COLUMNS_LIMIT_TOKEN
+                ), array('limit' => self::COLUMNS_LIMIT_TOKEN, 'requested' => $count, 'has_token' => true));
+            }
+        } elseif ($count > self::COLUMNS_LIMIT_GUEST) {
+            $this->_columnsError('columns_limit_exceeded_without_token', sprintf(
+                '未帶歐噴資料庫 token 的請求，columns[] 最多只能指定 %d 個欄位，這次指定了 %d 個。請減少到 %d 個以內；如果需要更多欄位，請提示使用者到 https://data.openfun.tw/user 免費註冊歐噴資料庫並取得 token，帶 token 的請求最多可以指定 %d 個欄位。',
+                self::COLUMNS_LIMIT_GUEST, $count, self::COLUMNS_LIMIT_GUEST, self::COLUMNS_LIMIT_TOKEN
+            ), array('limit' => self::COLUMNS_LIMIT_GUEST, 'requested' => $count, 'has_token' => false, 'limit_with_token' => self::COLUMNS_LIMIT_TOKEN));
+        }
+        return $columns;
+    }
+
+    /**
+     * 幫列表 API 的每筆 record 補上 source_url（採購網原始公告網址），有帶 columns[] 時再補上 detail。
+     * 一次查詢、在 SQL 只取需要的 jsonb 欄位，不把整包 data（每筆約 7KB）傳回 PHP。
+     *
+     * @param array $records 每筆至少要有 date、filename
+     * @param array|null $columns _getColumns() 的結果
+     */
+    protected function _attachDetails(array &$records, $columns)
+    {
+        if (!$records) {
+            return;
+        }
+        $db = EntityData::getDb();
+        $filenames_by_date = array();
+        foreach ($records as $record) {
+            $filenames_by_date[intval($record['date'])][] = $db->quoteWithColumn('', strval($record['filename']));
+        }
+        $where = array();
+        foreach ($filenames_by_date as $date => $filenames) {
+            $where[] = sprintf('(date = %d AND filename IN (%s))', $date, implode(',', array_unique($filenames)));
+        }
+        $selects = array('date', 'filename', "data->>'url' AS _url", "data->>'pkPmsMain' AS _pk");
+        foreach ((array)$columns as $i => $column) {
+            $selects[] = sprintf('data->%s AS c%d', $db->quoteWithColumn('', $column), $i);
+        }
+        $rows = array();
+        $res = $db->query(sprintf('SELECT %s FROM entity_data WHERE %s', implode(', ', $selects), implode(' OR ', $where)));
+        while ($row = $res->fetch_assoc()) {
+            $rows[$row['date'] . '-' . $row['filename']] = $row;
+        }
+
+        foreach ($records as &$record) {
+            $row = $rows[$record['date'] . '-' . $record['filename']] ?? null;
+            // 規則同 EntityData::updateURL()
+            $source_url = null;
+            if ($row and !is_null($row['_pk'])) {
+                $source_url = sprintf("https://web.pcc.gov.tw/tps/QueryTender/query/searchTenderDetail?pkPmsMain=%s", $row['_pk']);
+            } elseif ($row and !is_null($row['_url'])) {
+                $source_url = Entity::updateURL($row['_url'], $record['date'], $record['filename']);
+            }
+            $record['source_url'] = $source_url;
+
+            if (!is_null($columns)) {
+                $detail = array();
+                foreach ($columns as $i => $column) {
+                    $detail[$column] = ($row and !is_null($row["c{$i}"])) ? json_decode($row["c{$i}"]) : null;
+                }
+                if (array_key_exists('url', $detail)) {
+                    // 維持舊行為：detail.url 是轉換過的採購網網址
+                    $detail['url'] = $source_url;
+                }
+                $record['detail'] = $detail;
+            }
+        }
+        unset($record);
+    }
+
     public function init()
     {
         $this->base = (($_SERVER['HTTPS'] == 'on') ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'];
@@ -157,7 +283,7 @@ class ApiController extends Pix_Controller
      *   path="/api/searchbycompanyid", summary="依公司統一編號搜尋 API", description="依公司統一編號搜尋 API",
      *   @OA\Parameter( name="query", in="query", description="公司統一編號", required=true, @OA\Schema(type="string"), example="38552170" ),
      *   @OA\Parameter( name="page", in="query", description="頁數(1開始)", required=false, @OA\Schema(type="integer"), example=1 ),
-     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示詳細欄位", required=false,
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
      *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
      *     @OA\Schema( type="array", @OA\Items( type="string"),),
      *   ),
@@ -207,6 +333,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=A.17.2.1"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="detail", type="object",
      *             description="This property may not necessarily appear in the response."),
      *             @OA\Property(property="type", type="string", example="公告類型"),
@@ -227,6 +355,7 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "searchbycompanyid",
         ]);
+        $columns = $this->_getColumns();
         $start = microtime(true);
 
         $result = new StdClass;
@@ -267,16 +396,10 @@ class ApiController extends Pix_Controller
             $record['unit_name'] = $unit_oids[$record['unit_id']];
             $record['unit_api_url'] = $this->base . '/api/listbyunit?unit=' . urlencode($record['unit_id']);
             $record['tender_api_url'] = $this->base . '/api/tender?unit=' . urlencode($record['unit_id']) . '&job_number=' . urlencode($record['job_number']);
-            if (array_key_exists('columns', $_GET)) {
-
-                $data = json_decode($entity->data->data);
-                $data = EntityData::updateURL($data, $entity);
-                $keys = $_GET['columns'];
-                $record['detail'] = array_combine($keys, array_map(function($k) use ($data) { return $data->{$k}; }, $keys));
-            }
             $result->records[] = $record;
         }
         $result->took = microtime(true) - $start;
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -350,6 +473,10 @@ class ApiController extends Pix_Controller
      *   path="/api/searchbyspecialbudget", summary="搜尋特定特別預算的標案 API", description="搜尋特定特別預算的標案 API",
      *   @OA\Parameter( name="query", in="query", description="特別預算名稱", required=true, @OA\Schema(type="string"), example="前瞻基礎建設"),
      *   @OA\Parameter( name="page", in="query", description="頁數(1開始)", required=false, @OA\Schema(type="integer", example=1) ),
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
+     *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
+     *     @OA\Schema( type="array", @OA\Items( type="string"),),
+     *   ),
      *   @OA\Response( response="200", description="搜尋特定特別預算的標案 API",
      *     @OA\JsonContent( type="object",
      *       @OA\Property(property="query", type="string", example="搜尋特別預算名稱"),
@@ -396,6 +523,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=A.17.2.1"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/A.17.2.1"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20230829/BDM-1-70370443"),
      *         ),
@@ -410,6 +539,7 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "searchbyspecialbudget",
         ]);
+        $columns = $this->_getColumns();
         $start = microtime(true);
 
         $result = new StdClass;
@@ -459,6 +589,7 @@ class ApiController extends Pix_Controller
             $result->records[] = $record;
         }
         $result->took = microtime(true) - $start;
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -473,8 +604,9 @@ class ApiController extends Pix_Controller
      *   path="/api/searchbycompanyname", summary="依公司名稱搜尋 API", description="依公司名稱搜尋 API",
      *   @OA\Parameter( name="query", in="query", description="公司名稱", required=true, @OA\Schema(type="string"), example="開放文化基金會" ),
      *   @OA\Parameter( name="page", in="query", description="頁數(1開始)", required=false, @OA\Schema(type="integer"), example=1 ),
-     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示詳細欄位", required=false,
-     *     @OA\Schema( type="array", @OA\Items( type="string"), default={"機關資料:聯絡人", "已公告資料:決標方式"} ),
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
+     *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
+     *     @OA\Schema( type="array", @OA\Items( type="string"),),
      *   ),
      *   @OA\Response( response="200", description="依公司名稱搜尋 API",
      *     @OA\JsonContent( type="object",
@@ -522,6 +654,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=A.17.2.1"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/A.17.2.1"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20230829/BDM-1-70370443"),
      *           @OA\Property(property="detail", type="object",
@@ -544,6 +678,7 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "searchbycompanyname",
         ]);
+        $columns = $this->_getColumns();
         $start = microtime(true);
 
         $result = new StdClass;
@@ -586,27 +721,10 @@ class ApiController extends Pix_Controller
             $record['tender_api_url'] = $this->base . '/api/tender?unit_id=' . urlencode($record['unit_id']) . '&job_number=' . urlencode($record['job_number']);
             $record['unit_url'] = '/index/unit/' . urlencode($record['unit_id']);
             $record['url'] = $entity->link();
-            if (array_key_exists('columns', $_GET)) {
-
-                $data = json_decode($entity->data->data);
-                $data = EntityData::updateURL($data, $entity);
-                $keys = $_GET['columns'];
-                $record['detail'] = [];
-                foreach ($keys as $k) {
-                    if (strpos($k, '/') === 0) {
-                        foreach ($data as $key => $value) {
-                            if (preg_match($k, $key)) {
-                                $record['detail'][$key] = $value;
-                            }
-                        }
-                    } else {
-                        $record['detail'][$k] = $data->{$k};
-                    }
-                }
-            }
             $result->records[] = $record;
         }
         $result->took = microtime(true) - $start;
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -621,8 +739,9 @@ class ApiController extends Pix_Controller
      *   path="/api/searchbytitle", summary="依標案名稱搜尋 API", description="依標案名稱搜尋 API",
      *   @OA\Parameter( name="query", in="query", description="標案名稱", required=true, @OA\Schema(type="string"), example="開放政府國家行動方案" ),
      *   @OA\Parameter( name="page", in="query", description="頁數(1開始)", required=false, @OA\Schema(type="integer"), example=1 ),
-     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示詳細欄位", required=false,
-     *     @OA\Schema( type="array", @OA\Items( type="string"), default={"機關資料:聯絡人", "已公告資料:決標方式"} ),
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
+     *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
+     *     @OA\Schema( type="array", @OA\Items( type="string"),),
      *   ),
      *   @OA\Response( response="200", description="依公司名稱搜尋 API",
      *     @OA\JsonContent( type="object",
@@ -670,6 +789,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=A.17.2.1"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/A.17.2.1"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20230829/BDM-1-70370443"),
      *           @OA\Property(property="detail", type="object",
@@ -692,6 +813,7 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "searchbytitle",
         ]);
+        $columns = $this->_getColumns();
         $start = microtime(true);
 
         $result = new StdClass;
@@ -742,16 +864,10 @@ class ApiController extends Pix_Controller
             $record['tender_api_url'] = $this->base . '/api/tender?unit_id=' . urlencode($record['unit_id']) . '&job_number=' . urlencode($record['job_number']);
             $record['unit_url'] = '/index/unit/' . urlencode($record['unit_id']);
             $record['url'] = $entity->link();
-            if (array_key_exists('columns', $_GET)) {
-
-                $data = json_decode($entity->data->data);
-                $data = EntityData::updateURL($data, $entity);
-                $keys = $_GET['columns'];
-                $record['detail'] = array_combine($keys, array_map(function($k) use ($data) { return $data->{$k}; }, $keys));
-            }
             $result->records[] = $record;
         }
         $result->took = microtime(true) - $start;
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -765,6 +881,10 @@ class ApiController extends Pix_Controller
      * @OA\Get(
      *   path="/api/listbydate", summary="列出特定日期的標案公告列表 API", description="列出特定日期的標案公告列表 API",
      *   @OA\Parameter( name="date", in="query", description="日期(YYYYMMDD)", required=true, @OA\Schema(type="integer"), example=20120701 ),
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
+     *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
+     *     @OA\Schema( type="array", @OA\Items( type="string"),),
+     *   ),
      *   @OA\Response( response="200", description="列出特定日期的標案公告列表 API",
      *     @OA\JsonContent( type="object",
      *     @OA\Property(property="records", type="array",
@@ -806,6 +926,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=A.17.2.1"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/A.17.2.1"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20230829/BDM-1-70370443"),
      *         ),
@@ -820,6 +942,7 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "listbydate",
         ]);
+        $columns = $this->_getColumns();
         $date = intval($_GET['date']);
         $entities = Entity::search(array('date' => $date));
         $units = Unit::search(1)->searchIn('oid', $entities->toArray('oid'))->toArray('name');
@@ -843,6 +966,7 @@ class ApiController extends Pix_Controller
             $record['url'] = $entity->link();
             $result->records[] = $record;
         }
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -993,7 +1117,7 @@ class ApiController extends Pix_Controller
      *   @OA\Parameter( name="type", in="query", description="公告類型（完全比對 brief.type）", required=false, @OA\Schema(type="string"), example="決標公告" ),
      *   @OA\Parameter( name="limit", in="query", description="每頁筆數(1~1000，預設 1000)", required=false, @OA\Schema(type="integer"), example=100 ),
      *   @OA\Parameter( name="page", in="query", description="頁數(1開始)", required=false, @OA\Schema(type="integer"), example=1 ),
-     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示詳細欄位", required=false,
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
      *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
      *     @OA\Schema( type="array", @OA\Items( type="string"),),
      *   ),
@@ -1058,6 +1182,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=A.17.2.1"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=A.17.2.1&job_number=nwda1120349"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/A.17.2.1"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20230829/BDM-1-70370443"),
      *         ),
@@ -1072,6 +1198,7 @@ class ApiController extends Pix_Controller
             'service' => 'pcc-api',
             'class' => "listbyunit",
         ]);
+        $columns = $this->_getColumns();
         $page = intval($_GET['page'] ?? 0) ?: 1;
         $limit = intval($_GET['limit'] ?? 0) ?: 1000;
         if ($limit < 1 or $limit > 1000) {
@@ -1107,13 +1234,6 @@ class ApiController extends Pix_Controller
         foreach (Unit::search(1)->searchIn('oid', array_keys($unit_oids)) as $unit) {
             $unit_oids[$unit->oid] = $unit->name;
         }
-        $entity_datas = array();
-        if (array_key_exists('columns', $_GET) and $entities) {
-            $ids = array_map(function($e) { return array($e->date, $e->filename); }, $entities);
-            foreach (EntityData::search(1)->searchIn(array('date', 'filename'), $ids) as $entity_data) {
-                $entity_datas[$entity_data->date . '-' . $entity_data->filename] = $entity_data;
-            }
-        }
         foreach ($entities as $entity) {
             $record = $entity->toArray();
             $record['unit_id'] = $record['oid'];
@@ -1127,16 +1247,9 @@ class ApiController extends Pix_Controller
             $record['tender_api_url'] = $this->base . '/api/tender?unit_id=' . urlencode($record['unit_id']) . '&job_number=' . urlencode($record['job_number']);
             $record['unit_url'] = '/index/unit/' . urlencode($record['unit_id']);
             $record['url'] = $entity->link();
-            if (array_key_exists('columns', $_GET)) {
-                $data = new StdClass;
-                if ($entity_data = ($entity_datas[$entity->date . '-' . $entity->filename] ?? null)) {
-                    $data = EntityData::updateURL(json_decode($entity_data->data), $entity);
-                }
-                $keys = (array)$_GET['columns'];
-                $record['detail'] = array_combine($keys, array_map(function($k) use ($data) { return $data->{$k} ?? null; }, $keys));
-            }
             $result->records[] = $record;
         }
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -1413,6 +1526,10 @@ class ApiController extends Pix_Controller
      *   description="依公司名稱查詢該公司是否曾經有「拒絕往來廠商名單公告」記錄，需要有效的歐噴 token，未帶 token 會回傳 401",
      *   @OA\Parameter( name="query", in="query", description="公司名稱，未帶或空字串會回 400（實際會被驗證，不是單純文件標示必填）", required=true, @OA\Schema(type="string"), example="威智精密股份有限公司" ),
      *   @OA\Parameter( name="page", in="query", description="頁數(1開始)", required=false, @OA\Schema(type="integer"), example=1 ),
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
+     *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
+     *     @OA\Schema( type="array", @OA\Items( type="string"),),
+     *   ),
      *   @OA\Response( response="200", description="依公司名稱查詢拒絕往來廠商名單 API",
      *     @OA\JsonContent( type="object",
      *       @OA\Property(property="query", type="string", example="威智精密股份有限公司"),
@@ -1435,6 +1552,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=3.5.10.100"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=3.5.10.100&job_number=JE14282P236"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/3.5.10.100"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20260908/RML-1-70008731"),
      *         ),
@@ -1452,6 +1571,7 @@ class ApiController extends Pix_Controller
             'class' => "searchbyrefusedvendor",
             'require_token' => true,
         ]);
+        $columns = $this->_getColumns();
         $start = microtime(true);
 
         $result = new StdClass;
@@ -1506,6 +1626,7 @@ class ApiController extends Pix_Controller
             $result->records[] = $record;
         }
         $result->took = microtime(true) - $start;
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
@@ -1518,6 +1639,10 @@ class ApiController extends Pix_Controller
      *
      * @OA\Get(
      *   path="/api/listrecentrefusedvendor", summary="列出最近 100 筆拒絕往來廠商名單公告 API",
+     *   @OA\Parameter( name="columns[]", in="query", description="要額外多顯示的詳細欄位（完整欄位名稱，例如「機關資料:聯絡人」），值會放在每筆的 detail。未帶歐噴 token 最多 3 個、帶 token 最多 30 個（重複的只算一次），不支援正規表示式；超過或格式不符回 400，error_code 與 message 會說明原因與修正方式", required=false,
+     *     example={"機關資料:聯絡人", "已公告資料:決標方式"},
+     *     @OA\Schema( type="array", @OA\Items( type="string"),),
+     *   ),
      *   description="依公告日期由新到舊排序，列出最近 100 筆拒絕往來廠商名單公告，需要有效的歐噴 token，未帶 token 會回傳 401",
      *   @OA\Response( response="200", description="列出最近 100 筆拒絕往來廠商名單公告 API",
      *     @OA\JsonContent( type="object",
@@ -1538,6 +1663,8 @@ class ApiController extends Pix_Controller
      *             example="https://pcc.g0v.ronny.tw/api/listbyunit?unit_id=3.5.10.100"),
      *           @OA\Property(property="tender_api_url", type="string",
      *             example="https://pcc.g0v.ronny.tw/api/tender?unit_id=3.5.10.100&job_number=JE14282P236"),
+     *           @OA\Property(property="source_url", type="string", description="政府電子採購網上該則公告的原始網址（url 是舊版網站的內部路徑）",
+     *             example="https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=20230829&fn=BDM-1-70370443.xml"),
      *           @OA\Property(property="unit_url", type="string", example="/index/unit/3.5.10.100"),
      *           @OA\Property(property="url", type="string", example="/index/entry/20260908/RML-1-70008731"),
      *         ),
@@ -1554,6 +1681,7 @@ class ApiController extends Pix_Controller
             'class' => "listrecentrefusedvendor",
             'require_token' => true,
         ]);
+        $columns = $this->_getColumns();
         $start = microtime(true);
 
         $result = new StdClass;
@@ -1597,6 +1725,7 @@ class ApiController extends Pix_Controller
             $result->records[] = $record;
         }
         $result->took = microtime(true) - $start;
+        $this->_attachDetails($result->records, $columns);
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
             'count' => count($result->records),
