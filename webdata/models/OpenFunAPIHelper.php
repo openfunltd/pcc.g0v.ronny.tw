@@ -17,7 +17,10 @@
  *
  * token_type：api、oauth（Claude 連接器等 OAuth 授權，2026-12 起）同等對待；只有 frontend 有額外的來源限制。
  *
- * 版本：2026-12-01（加 setInternalSecret、portal MCP 呼叫端 IP、hasToken）
+ * 每日資料筆數上限：verify_token 回 record_quota_exceeded=true（該 user 今日已超量，由 portal cron 判定）時，
+ * checkUsage() 直接回 429 並記一筆 http_status=429 的 usage log，不進入資料查詢。
+ *
+ * 版本：2026-12-02（checkUsage 擋 record_quota_exceeded）
  */
 class OpenFunAPIHelper
 {
@@ -87,6 +90,22 @@ class OpenFunAPIHelper
         }
 
         self::$_token_info = $info;
+
+        // 每日資料筆數上限：該 user 今日已超量（portal cron 判定、verify_token 回報）→ 429，不查資料
+        if (!empty($info['record_quota_exceeded'])) {
+            self::$_options = $options;
+            self::apiDone(['http_status' => 429, 'count' => 0, 'size' => 0]);
+            $tz = new DateTimeZone('Asia/Taipei');
+            header('Retry-After: ' . max(60, (new DateTime('tomorrow', $tz))->getTimestamp() - time()));
+            http_response_code(429);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'error'   => 'record_quota_exceeded',
+                'message' => $info['record_quota_exceeded_message']
+                    ?? '您的資料抓取已超過您的會員等級的每日抓取上限，請至 https://data.openfun.tw 升級帳號，或聯絡 contact@openfun.tw',
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
 
         // scope check：若 token 限制了允許呼叫的服務，確認本服務在列表中
         $scope   = $info['allowed_services'] ?? null;
