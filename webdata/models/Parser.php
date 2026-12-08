@@ -105,6 +105,11 @@ class Parser
             throw new Exception("too big: $url", 888);
         }
 
+        // 部分頁面（如 2022-07~09 的招標公告）在「是否適用條約或協定之採購」格子裡嵌了一整份
+        // <!DOCTYPE html><html><head>…</head><body>…</body></html>，libxml 遇到其中的 </body></html>
+        // 會把後面的列（預算金額、國安、後續擴充、是否受機關補助…）丟掉；先拆掉內層外殼只留內容
+        $content = preg_replace('#<!DOCTYPE html>\s*<html>\s*<head>.*?</head>\s*<body>(.*?)</body>\s*</html>#is', '$1', $content);
+
         $doc = new DOMDocument;
         @$doc->loadHTML('<?xml encoding="utf-8" ?\>' . $content, LIBXML_PARSEHUGE | LIBXML_BIGLINES | LIBXML_COMPACT);
 
