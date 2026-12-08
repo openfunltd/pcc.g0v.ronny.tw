@@ -538,6 +538,23 @@ class Parser
                             echo $doc->saveHTML($td_dom);
                             throw new Exception("{$key} 應該只有是跟否", 999);
                         }
+                        // 後續擴充為「是」時，下方 div#div_fuRiteComment 有依採購法第22條第1項第7款
+                        // 敘明的「後續擴充之期間、金額或數量」，原本只取 span 的「是」，說明被丟掉了
+                        // 例：20261124-TIQ-1-71173565（臺南捷運藍線統包工程，擴充金額上限 316 億）
+                        foreach ($td_doms[1]->getElementsByTagName('div') as $div_dom) {
+                            if ($div_dom->getAttribute('id') != 'div_fuRiteComment') {
+                                continue;
+                            }
+                            if ($inner_dom = $div_dom->getElementsByTagName('div')->item(0)) {
+                                $comment = $inner_dom->nodeValue;
+                            } else {
+                                $comment = preg_replace('#^\s*依政府採購法第22條第1項第7款，須敘明後續擴充之期間、金額或數量：#u', '', $div_dom->nodeValue);
+                            }
+                            $comment = trim(implode("\n", array_map('trim', explode("\n", $comment))));
+                            if ($comment !== '') {
+                                $values->{"{$category}:{$key}:後續擴充之期間、金額或數量"} = $comment;
+                            }
+                        }
                     } elseif ("{$category}:{$key}" == '其他:疑義、異議、申訴及檢舉受理單位') {
                         foreach ($td_doms[1]->getElementsByTagName('tr') as $tr_dom) {
                             $td_doms = $tr_dom->getElementsByTagName('td');
