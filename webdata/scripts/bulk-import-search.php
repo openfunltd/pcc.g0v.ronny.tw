@@ -79,26 +79,33 @@ while (true) {
                             $value = [];
                         } elseif ($trimmed_value == '是') {
                             $value = [];
-                            $value[0] = new StdClass;
-                            if (property_exists($entity_data, "{$key}:補助金額")) {
-                                // 少數舊資料數字跟「元」中間夾雜換行/tab（例如 "1,200,000\r\n\t\t元"），先去空白再比對
-                                $grant_amount = preg_replace('#\s+#', '', $entity_data->{"{$key}:補助金額"});
-                                if (!preg_match('#^([0-9,]+)元$#', $grant_amount, $matches)) {
-                                    throw new Exception("{$k} 補助金額 not match");
+                            // 多個補助機關時第二筆起 key 加編號：補助機關2、補助金額2…
+                            for ($grant_no = 1; ; $grant_no++) {
+                                $suffix = $grant_no > 1 ? $grant_no : '';
+                                if ($grant_no > 1 and !property_exists($entity_data, "{$key}:補助機關{$suffix}") and !property_exists($entity_data, "{$key}:補助金額{$suffix}")) {
+                                    break;
                                 }
-                                $value[0]->{'補助金額'} = intval(str_replace(',', '', $matches[1]));
-                            }
+                                $grant = new StdClass;
+                                if (property_exists($entity_data, "{$key}:補助金額{$suffix}")) {
+                                    // 少數舊資料數字跟「元」中間夾雜換行/tab（例如 "1,200,000\r\n\t\t元"），先去空白再比對
+                                    $grant_amount = preg_replace('#\s+#', '', $entity_data->{"{$key}:補助金額{$suffix}"});
+                                    if (!preg_match('#^([0-9,]+)元$#', $grant_amount, $matches)) {
+                                        throw new Exception("{$k} 補助金額 not match");
+                                    }
+                                    $grant->{'補助金額'} = intval(str_replace(',', '', $matches[1]));
+                                }
 
-                            if (property_exists($entity_data, "{$key}:補助機關")) {
-                                // \u00a0 轉成空白
-                                $entity_data->{"{$key}:補助機關"} = str_replace(json_decode('"\u00a0"'), ' ', $entity_data->{"{$key}:補助機關"});
-                                if (!preg_match('#^([^ ]+)\s+([^ ]*)$#', $entity_data->{"{$key}:補助機關"}, $matches)) {
-                                    continue;
-                                    echo json_encode($entity_data, JSON_UNESCAPED_UNICODE) . "\n";
-                                    throw new Exception("{$k} 補助機關 not match: " . json_encode($entity_data->{"{$key}:補助機關"}, JSON_UNESCAPED_UNICODE));
+                                if (property_exists($entity_data, "{$key}:補助機關{$suffix}")) {
+                                    // \u00a0 轉成空白
+                                    $agency = str_replace(json_decode('"\u00a0"'), ' ', $entity_data->{"{$key}:補助機關{$suffix}"});
+                                    if (!preg_match('#^([^ ]+)\s+([^ ]*)$#', $agency, $matches)) {
+                                        // 維持原行為：補助機關格式不符就整個欄位不送
+                                        continue 2;
+                                    }
+                                    $grant->{'補助機關代碼'} = $matches[1];
+                                    $grant->{'補助機關名稱'} = $matches[2];
                                 }
-                                $value[0]->{'補助機關代碼'} = $matches[1];
-                                $value[0]->{'補助機關名稱'} = $matches[2];
+                                $value[] = $grant;
                             }
                         } else {
                             $oldvalue = $value;

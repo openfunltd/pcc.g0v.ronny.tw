@@ -323,6 +323,9 @@ class Parser
                         }
 
                         if (trim($okey) == '原產地國別') {
+                            // 同一得標廠商可能有多個原產地國別（同表格重複列），
+                            // 第一筆維持原 key，第二筆起加編號：原產地國別2、原產地國別得標金額2
+                            $origin_seen = [];
                             foreach ($td_doms[1]->getElementsByTagName('tr') as $tr_dom) {
                                 $td_doms = $tr_dom->getElementsByTagName('td');
                                 $skey = trim($td_doms->item(0)->nodeValue);
@@ -333,7 +336,9 @@ class Parser
                                     $svalue = trim(explode("\n", $svalue)[0]);
                                 }
                                 if ($skey) {
-                                    $values->{"{$category}:{$key}:{$skey}"} = $svalue;
+                                    $origin_seen[$skey] = ($origin_seen[$skey] ?? 0) + 1;
+                                    $suffix = $origin_seen[$skey] > 1 ? $origin_seen[$skey] : '';
+                                    $values->{"{$category}:{$key}:{$skey}{$suffix}"} = $svalue;
                                 }
                             }
                             $value = '';
@@ -386,19 +391,27 @@ class Parser
                         if ($doc->getElementById('isGrant')) {
                             $value = trim($doc->getElementById('isGrant')->nodeValue);
                             $divnode = $doc->getElementById('isGrant');
-                            while ($divnode) {
-                                $divnode = $divnode->nextSibling;
+                            // 每個補助機關一個 div.atsp；第一筆維持原 key，第二筆起加編號：補助機關2、補助金額2
+                            $grant_no = 0;
+                            while ($divnode = $divnode->nextSibling) {
                                 if ($divnode->nodeName == 'div' and $divnode->getAttribute('class') == 'atsp') {
+                                    $grant_no++;
+                                    $suffix = $grant_no > 1 ? $grant_no : '';
                                     foreach ($divnode->childNodes as $node) {
                                         if ($node->nodeName == 'div') {
                                             $skey = trim($node->childNodes->item(0)->nodeValue);
                                             $svalue = trim($node->childNodes->item(1)->nodeValue);
                                             if ("{$key}:{$skey}" == '是否受機關補助:補助機關') {
-                                                preg_match('#^([A-Z0-9.]+)(.*)$#', $svalue, $matches);
+                                                // 2026-07-21 起代碼與名稱之間有換行（"3.76.49\r\n\t\t雲林縣政府"），
+                                                // 原本的 regex 不吃換行導致存成空白，先把空白壓成一個再拆
+                                                $svalue = preg_replace('#\s+#u', ' ', $svalue);
+                                                preg_match('#^([A-Z0-9.]+)\s*(.*)$#u', $svalue, $matches);
                                                 $svalue = $matches[1] . ' ' . $matches[2];
+                                            } elseif ("{$key}:{$skey}" == '是否受機關補助:補助金額') {
+                                                // "1,915,000\r\n\t\t元" → "1,915,000元"
+                                                $svalue = preg_replace('#\s+#u', '', $svalue);
                                             }
-                                            // TODO: 處理 採購資料:是否受機關補助:補助機關 可能要多筆
-                                            $values->{"{$category}:{$key}:{$skey}"} = $svalue;
+                                            $values->{"{$category}:{$key}:{$skey}{$suffix}"} = $svalue;
                                         }
                                     }
                                 }
