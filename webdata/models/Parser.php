@@ -541,6 +541,9 @@ class Parser
                         // 後續擴充為「是」時，下方 div#div_fuRiteComment 有依採購法第22條第1項第7款
                         // 敘明的「後續擴充之期間、金額或數量」，原本只取 span 的「是」，說明被丟掉了
                         // 例：20261124-TIQ-1-71173565（臺南捷運藍線統包工程，擴充金額上限 316 億）
+                        // 2022-07 改版前的舊格式（th「後續擴充」＋ td 內 div.shift.HardBreak）本 Parser 不支援
+                        // （舊 parser 已於 05310cc 移除）；1999~2026-12 既有資料的說明已用一次性腳本從 HTML 直接抽出回補
+                        // 到 entity_data（2024 起也回寫 entry-json），之後只會遇到新格式
                         foreach ($td_doms[1]->getElementsByTagName('div') as $div_dom) {
                             if ($div_dom->getAttribute('id') != 'div_fuRiteComment') {
                                 continue;
