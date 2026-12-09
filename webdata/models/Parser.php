@@ -104,6 +104,7 @@ class Parser
         if (strlen($content) > 30 * 1024 * 1024) {
             throw new Exception("too big: $url", 888);
         }
+        $cobid_seq = []; // 每個主投標廠商底下第幾家共同投標廠商
 
         // 部分頁面（如 2022-07~09 的招標公告）在「是否適用條約或協定之採購」格子裡嵌了一整份
         // <!DOCTYPE html><html><head>…</head><body>…</body></html>，libxml 遇到其中的 </body></html>
@@ -267,7 +268,13 @@ class Parser
                         }
 
                         // 共同投標廠商要自成一組，不然欄位會蓋掉同序號主投標廠商的名稱、統編
-                        if (preg_match('#^投標廠商\d+(\(共同投標廠商\))?$#u', $key)) {
+                        // 同一主廠商可能有多家共同投標廠商，網頁上都叫「投標廠商N(共同投標廠商)」，
+                        // 比照 2022-05 改版前舊格式編成 投標廠商N(共同投標廠商)1、投標廠商N(共同投標廠商)2…，否則後一家會蓋掉前一家
+                        if (preg_match('#^投標廠商\d+\(共同投標廠商\)$#u', $key)) {
+                            $cobid_seq[$key] = ($cobid_seq[$key] ?? 0) + 1;
+                            $key .= $cobid_seq[$key];
+                            $item_no = $key;
+                        } elseif (preg_match('#^投標廠商\d+$#u', $key)) {
                             $item_no = $key;
                         } elseif (in_array($key, [
                             '投標廠商家數',
