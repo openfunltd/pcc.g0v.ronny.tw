@@ -105,6 +105,7 @@ class Parser
             throw new Exception("too big: $url", 888);
         }
         $cobid_seq = []; // 每個主投標廠商底下第幾家共同投標廠商
+        $english_group = null; // 英文公告目前所在的 得標廠商N／未得標廠商N
 
         // 部分頁面（如 2022-07~09 的招標公告）在「是否適用條約或協定之採購」格子裡嵌了一整份
         // <!DOCTYPE html><html><head>…</head><body>…</body></html>，libxml 遇到其中的 </body></html>
@@ -283,6 +284,16 @@ class Parser
                             $key = "{$item_no}:{$key}";
                         }
 
+                    }
+
+                    if ($category == '英文公告') {
+                        // 英文公告有多家得標／未得標廠商時，廠商代碼、名稱、地址原本都存成 英文公告:廠商名稱，後一家會蓋掉前一家
+                        // 改掛在該廠商底下：英文公告:得標廠商1:廠商名稱、英文公告:未得標廠商2:廠商代碼…（2022-05 改版前舊格式也回補成同樣結構）
+                        if (preg_match('#^未?得標廠商\d+$#u', $key)) {
+                            $english_group = $key;
+                        } elseif ($english_group and in_array($key, ['廠商代碼', '廠商名稱', '廠商地址'])) {
+                            $key = "{$english_group}:{$key}";
+                        }
                     }
 
                     if (in_array($category, [
@@ -613,6 +624,15 @@ class Parser
                         '總決標金額',
                     ])) { // 只取第一行
                         $value = trim(explode("\n", trim(self::getDomValue($td_doms[1]))) [0]);
+                        // 預算金額為 0 時，下方 div 會寫原因（例：「預算金額為 0 原因： 屬收入性質採購」），原本只取第一行會丟掉
+                        // 例：20250103-BDM-1-70773220
+                        if ($key == '預算金額') {
+                            foreach ($td_doms[1]->getElementsByTagName('div') as $div_dom) {
+                                if (preg_match('#^\s*預算金額為\s*0\s*原因：\s*(.*?)\s*$#su', $div_dom->nodeValue, $matches) and $matches[1] !== '') {
+                                    $values->{"{$category}:{$key}:預算金額為0原因"} = $matches[1];
+                                }
+                            }
+                        }
                     } elseif (in_array("{$category}:{$key}", [
                         '領投開標:是否須繳納押標金',
                         '其他:是否訂有與履約能力有關之基本資格',
