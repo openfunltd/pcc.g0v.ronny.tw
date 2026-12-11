@@ -4,8 +4,10 @@ include(__DIR__ . '/../init.inc.php');
 date_default_timezone_set('Asia/Taipei');
 ini_set('memory_limit', '2G');
 
-$now = $_SERVER['argv'][1] ? strtotime($_SERVER['argv'][1]) : time();
-$until = $_SERVER['argv'][2] ? strtotime($_SERVER['argv'][2]) : time() - 10 * 86400;
+$args = array_values(array_filter(array_slice($_SERVER['argv'], 1), function ($a) { return $a !== '--force'; }));
+$force = in_array('--force', $_SERVER['argv']);
+$now = ($args[0] ?? null) ? strtotime($args[0]) : time();
+$until = ($args[1] ?? null) ? strtotime($args[1]) : time() - 10 * 86400;
 
 while (true) {
     $ymd = date('Ymd', $now);
@@ -47,16 +49,14 @@ while (true) {
         if (!file_exists("entry-json/{$year}")) {
             mkdir("entry-json/{$year}");
         }
-        if (file_exists($entry_target) and filesize($entry_target) > 300) {
-            $obj = json_decode(gzdecode(file_get_contents($entry_target)));
-            if ($obj->type == '政府電子採購網' or $obj->type == '◎' or is_numeric($obj->type)) {
-                // no continue
-            } else if (property_exists($obj, 'fetched_at') and strtotime($obj->fetched_at) < filemtime($entry_source)) {
-                // crawl-entry.php 之後重新下載過（例如原本抓到空殼頁或錯誤頁），JSON 已過期，要重新解析
-                // （20241223-TIQ-1-70659801 就是 HTML 修好了、JSON 還停在舊的「公告」頁，導致 import.php 整天匯入失敗）
-            } else if (property_exists($obj, 'fetched_at') and $obj->fetched_at != '1970-01-01T08:00:00+08:00') {
-                continue;
-            }
+        // JSON 比 HTML 新就跳過，只看 mtime 不讀 JSON 內容（每小時回頭 11 天，全部讀一次很吃 HDD）
+        // crawl-entry.php 之後重新下載過（例如原本抓到空殼頁或錯誤頁），HTML 會比 JSON 新，就會重新解析
+        // （20241223-TIQ-1-70659801 就是 HTML 修好了、JSON 還停在舊的「公告」頁，導致 import.php 整天匯入失敗）
+        // 錯誤頁不會留下 JSON（見下方），所以 crawl-entry.php 也能用「JSON 比 HTML 新」判斷 HTML 是好的
+        // Parser 改版後要重新解析舊資料時，加 --force
+        if (!$force and file_exists($entry_target) and filesize($entry_target) > 300
+            and filemtime($entry_target) >= filemtime($entry_source)) {
+            continue;
         }
         if (in_array($url, array(
         ))) {
@@ -97,6 +97,13 @@ while (true) {
                 throw $e;
             }
             // TODO: too big file_put_contents('big-file', $entry_source . "\n", FILE_APPEND);
+            continue;
+        }
+
+        if ($values->type == '政府電子採購網' or $values->type == '◎' or is_numeric($values->type)) {
+            // 錯誤頁：不寫 JSON（已有的也刪掉），讓 crawl-entry.php 下次重抓
+            error_log("{$url} {$entry_source} 是錯誤頁（type={$values->type}），不寫 JSON");
+            @unlink($entry_target);
             continue;
         }
 

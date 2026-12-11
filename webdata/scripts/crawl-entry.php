@@ -239,6 +239,16 @@ while ($now >= $end_date) {
             continue;
         }
         $entry_target = "entry/{$year}/{$ymd}-{$record}.gz";
+        // parse-entry.php 已經成功解析過這份 HTML（JSON 比 HTML 新），代表 HTML 是好的，不用再讀 HTML 內容檢查
+        // （每小時回頭 11 天、每天數千個檔，全部 gzdecode 一次約 1GB 讀取量）
+        // captcha、錯誤頁、空殼頁 parse-entry.php 不會寫 JSON；HTML 重抓後 mtime 會比 JSON 新，都會往下走原本的檢查
+        $entry_json = "entry-json/{$year}/{$ymd}-{$record}.json.gz";
+        clearstatcache();
+        if (file_exists($entry_target) and file_exists($entry_json) and filesize($entry_json) > 300
+            and filemtime($entry_json) >= filemtime($entry_target)) {
+            continue;
+        }
+        $old_content = '';
         if (file_exists($entry_target)) {
             $old_content = gzdecode(file_get_contents($entry_target));
         }

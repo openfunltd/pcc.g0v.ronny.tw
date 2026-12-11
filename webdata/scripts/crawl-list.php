@@ -6,17 +6,24 @@ date_default_timezone_set('Asia/Taipei');
 
 $fetch_user_agent = getenv('FETCH_USER_AGENT') ?: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0';
 
+// 預設只檢查最近 30 天的列表檔：檢查要把整個檔讀進來解壓，往回到 2010 年約 1.5 萬個檔、0.85GB，
+// 每小時跑一次在 HDD 忙時要十幾分鐘；舊檔檢查通過後就不會再變，新標案只會補進最近幾天（hourly-run.php 會先砍掉重抓）。
+// 要補修舊的壞檔時加 --all，往回檢查到 2010 年（同改版前的行為）。
+$check_all = in_array('--all', $_SERVER['argv']);
+$check_since = $check_all ? 0 : (int)date('Ymd', strtotime('-30 days'));
+
 $now = time();// - 86400;
 // 刊登公報
 $empty_retry_count = 0;
 while (true) {
     $ymd = date('Ymd', $now);
-    if ($ymd < 20100102) {
+    if ($ymd < 20100102 or $ymd < $check_since) {
         break;
     }
     $date = sprintf("%03d年%02d月%02d日", date('Y', $now) - 1911, date('m', $now), date('d', $now));
     $target = "list/{$ymd}.html.gz";
     $now -= 86400;
+    $old_content = '';
     if (file_exists($target)) {
         $old_content = gzdecode(file_get_contents($target));
     }
@@ -70,12 +77,13 @@ $now = time(); // - 86400;
 $empty_retry_count = 0;
 while (true) {
     $ymd = date('Ymd', $now);
-    if ($ymd < 20120619) {
+    if ($ymd < 20120619 or $ymd < $check_since) {
         break;
     }
     $date = sprintf("%03d年%02d月%02d日", date('Y', $now) - 1911, date('m', $now), date('d', $now));
     $target = "list/np-{$ymd}.html.gz";
     $now -= 86400;
+    $old_content = '';
     if (file_exists($target)) {
         $old_content = gzdecode(file_get_contents($target));
     }
