@@ -100,8 +100,10 @@ while (true) {
             continue;
         }
 
-        if ($values->type == '政府電子採購網' or $values->type == '◎' or is_numeric($values->type)) {
+        if ($values->type == '政府電子採購網' or $values->type == '◎' or $values->type == '公告' or is_numeric($values->type)) {
             // 錯誤頁：不寫 JSON（已有的也刪掉），讓 crawl-entry.php 下次重抓
+            // type=公告 是標題只有「公告」的頁面（crawl-entry.php 的 title_1 公告 判斷），import.php 會丟「找不到 公告」
+            // （例：20261218-TIQ-3-71202903，2026-12-18 因為 JSON 存在而沒被重抓，import.php 整批失敗）
             error_log("{$url} {$entry_source} 是錯誤頁（type={$values->type}），不寫 JSON");
             @unlink($entry_target);
             continue;
