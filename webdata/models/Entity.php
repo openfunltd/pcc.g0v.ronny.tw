@@ -47,6 +47,8 @@ class Entity extends Pix_Table
         $this->_columns['budget_amount'] = array('type' => 'bigint');
 
         $this->addIndex('oid_jobnumber_date', array('oid', 'job_number', 'date'));
+        // /api/tender 查無資料時只用 job_number 找其他機關
+        $this->addIndex('jobnumber_oid', array('job_number', 'oid'));
 
         $this->_relations['data'] = array('rel' => 'has_one', 'type' => 'EntityData');
     }
