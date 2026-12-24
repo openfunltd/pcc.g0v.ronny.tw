@@ -94,6 +94,36 @@ class ApiController extends Pix_Controller
         if (!$records) {
             return;
         }
+        if (is_null($columns)) {
+            // 只需要 source_url：由 entity 的 date / filename / pk_pms_main 算出，不讀 74GB 的 entity_data（大量隨機讀會塞爆磁碟）
+            // 例外：entity.pk_pms_main 還沒補值的日期區間，沒值的那幾筆仍到 entity_data 只取 pkPmsMain
+            $pks = array();
+            $db = EntityData::getDb();
+            $filenames_by_date = array();
+            foreach ($records as $record) {
+                $date = intval($record['date']);
+                if (($record['pk_pms_main'] ?? null) === null and $date >= Entity::PK_PMS_MAIN_START and $date < Entity::PK_PMS_MAIN_FILLED_FROM) {
+                    $filenames_by_date[$date][] = $db->quoteWithColumn('', strval($record['filename']));
+                }
+            }
+            if ($filenames_by_date) {
+                $where = array();
+                foreach ($filenames_by_date as $date => $filenames) {
+                    $where[] = sprintf('(date = %d AND filename IN (%s))', $date, implode(',', array_unique($filenames)));
+                }
+                $res = $db->query(sprintf("SELECT date, filename, data->>'pkPmsMain' AS pk FROM entity_data WHERE (%s) AND data->>'pkPmsMain' IS NOT NULL", implode(' OR ', $where)));
+                while ($row = $res->fetch_assoc()) {
+                    $pks[$row['date'] . '-' . $row['filename']] = $row['pk'];
+                }
+            }
+            foreach ($records as &$record) {
+                $pk = $record['pk_pms_main'] ?? ($pks[$record['date'] . '-' . $record['filename']] ?? null);
+                $record['source_url'] = Entity::sourceUrl($record['date'], $record['filename'], $pk);
+                unset($record['pk_pms_main']);
+            }
+            unset($record);
+            return;
+        }
         $db = EntityData::getDb();
         $filenames_by_date = array();
         foreach ($records as $record) {
@@ -114,6 +144,7 @@ class ApiController extends Pix_Controller
         }
 
         foreach ($records as &$record) {
+            unset($record['pk_pms_main']);
             $row = $rows[$record['date'] . '-' . $record['filename']] ?? null;
             // 規則同 EntityData::updateURL()
             $source_url = null;
@@ -1540,7 +1571,7 @@ class ApiController extends Pix_Controller
             $record = $entity->toArray();
             $record['brief'] = json_decode($record['brief']);
             $record['unit_id'] = $record['oid'];
-            unset($record['oid']);
+            unset($record['oid'], $record['pk_pms_main']);
             $data = json_decode($entity->data->data);
             $data = EntityData::updateURL($data, $entity);
             $keys = json_decode($entity->data->keys);
