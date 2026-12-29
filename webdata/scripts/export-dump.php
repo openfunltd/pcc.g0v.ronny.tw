@@ -5,7 +5,7 @@
  * 用法：
  *   php export-dump.php 2025                 # 整年，輸出到 {PCC_DUMP_DIR}/2025/
  *   php export-dump.php 202506               # 單月樣本，輸出到 {PCC_DUMP_DIR}/sample/
- *   php export-dump.php 2026 --cutoff="2026-12-23 00:00"   # 指定判斷等標期的時間點（預設現在）
+ *   php export-dump.php 2026 --cutoff="2026-12-27 23:59:59"   # 收錄到這個時間點為止、以它判斷等標期（預設現在）；版本日期一律是匯出當天
  *
  * 輸出目錄 PCC_DUMP_DIR 設在 config.php（不進版控）。每次匯出後更新 {PCC_DUMP_DIR}/index.json（各期間最新版本的檔名），
  * 同一期間只保留最新兩個版本；排除清單寫到 PCC_DUMP_LOG_DIR（預設 PCC_DUMP_DIR 旁的 dump-logs/）。
@@ -64,7 +64,8 @@ foreach ([$out_dir, $log_dir] as $d) {
         mkdir($d, 0775, true);
     }
 }
-$version = date('Ymd', $cutoff);
+// 版本日期是匯出當天；cutoff（收錄到哪個時間點、等標期判斷基準）可另外指定，例如每週匯出切到前一個星期日 23:59:59
+$version = date('Ymd');
 $prefix = "pcc-{$period}";
 
 $db = Entity::getDb();
