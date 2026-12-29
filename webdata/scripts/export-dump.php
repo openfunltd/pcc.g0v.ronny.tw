@@ -389,25 +389,12 @@ $index['periods'] = array_values($index['periods']);
 file_put_contents("{$dump_dir}/index.json.tmp", json_encode($index, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
 rename("{$dump_dir}/index.json.tmp", "{$dump_dir}/index.json");
 
-// 給買方看的文件（repo 的 webdata/bulk/）複製到 dump 根目錄；KNOWLEDGE.md 的涵蓋範圍表依 index.json 產生
-$doc_dir = __DIR__ . '/../bulk';
-$coverage = "| 期間 | 起 | 迄 | 公告筆數 | 版本 |\n|---|---|---|---:|---|\n";
-$total = 0;
-foreach ($index['periods'] as $p) {
-    $coverage .= sprintf("| %s | %s | %s | %s | %s |\n", $p['period'], $p['from'], $p['to'], number_format($p['notices_included']), $p['version']);
-    if (strlen($p['period']) == 4) {
-        $total += $p['notices_included'];
-    }
-}
-$coverage .= sprintf("\n年度合計 %s 筆（不含 sample）。各年檔案大小與 sha256 見 `index.json`。\n", number_format($total));
+// 給買方看的文件（repo 的 webdata/bulk/）複製到 dump 根目錄
 foreach (['SKILL.md', 'KNOWLEDGE.md'] as $doc) {
-    if (!file_exists("{$doc_dir}/{$doc}")) {
-        continue;
+    if (file_exists(__DIR__ . "/../bulk/{$doc}")) {
+        copy(__DIR__ . "/../bulk/{$doc}", "{$dump_dir}/{$doc}.tmp");
+        rename("{$dump_dir}/{$doc}.tmp", "{$dump_dir}/{$doc}");
     }
-    $content = file_get_contents("{$doc_dir}/{$doc}");
-    $content = preg_replace('#(<!-- coverage:start -->\n).*?(\n<!-- coverage:end -->)#s', '${1}' . str_replace(['\\', '$'], ['\\\\', '\\$'], rtrim($coverage)) . '${2}', $content);
-    file_put_contents("{$dump_dir}/{$doc}.tmp", $content);
-    rename("{$dump_dir}/{$doc}.tmp", "{$dump_dir}/{$doc}");
 }
 
 // 與上一版的筆數差異，提醒資料有修正時要在 KNOWLEDGE.md 的「資料修正歷程」加一列
