@@ -226,6 +226,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 | 資料集 | 說明 | 關聯 |
 |--------|------|------|
 | [`tw.gov.moj~ref~law`](https://data.openfun.tw/datasets/tw.gov.moj~ref~law) | 全國法規資料庫 | 本文所有法規事實的查證來源 |
+| [`tw.openfun~bulk~procurement-tenders`](https://data.openfun.tw/datasets/tw.openfun~bulk~procurement-tenders) | 政府電子採購網公告整包下載（1999 年起分年打包，付費訂閱） | 與本 API 同源；要整年、全欄位分析時下載，不必逐筆呼叫 API |
 
 ---
 

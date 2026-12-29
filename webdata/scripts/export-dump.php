@@ -388,5 +388,35 @@ ksort($index['periods']);
 $index['periods'] = array_values($index['periods']);
 file_put_contents("{$dump_dir}/index.json.tmp", json_encode($index, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
 rename("{$dump_dir}/index.json.tmp", "{$dump_dir}/index.json");
+
+// 給買方看的文件（repo 的 webdata/bulk/）複製到 dump 根目錄；KNOWLEDGE.md 的涵蓋範圍表依 index.json 產生
+$doc_dir = __DIR__ . '/../bulk';
+$coverage = "| 期間 | 起 | 迄 | 公告筆數 | 版本 |\n|---|---|---|---:|---|\n";
+$total = 0;
+foreach ($index['periods'] as $p) {
+    $coverage .= sprintf("| %s | %s | %s | %s | %s |\n", $p['period'], $p['from'], $p['to'], number_format($p['notices_included']), $p['version']);
+    if (strlen($p['period']) == 4) {
+        $total += $p['notices_included'];
+    }
+}
+$coverage .= sprintf("\n年度合計 %s 筆（不含 sample）。各年檔案大小與 sha256 見 `index.json`。\n", number_format($total));
+foreach (['SKILL.md', 'KNOWLEDGE.md'] as $doc) {
+    if (!file_exists("{$doc_dir}/{$doc}")) {
+        continue;
+    }
+    $content = file_get_contents("{$doc_dir}/{$doc}");
+    $content = preg_replace('#(<!-- coverage:start -->\n).*?(\n<!-- coverage:end -->)#s', '${1}' . str_replace(['\\', '$'], ['\\\\', '\\$'], rtrim($coverage)) . '${2}', $content);
+    file_put_contents("{$dump_dir}/{$doc}.tmp", $content);
+    rename("{$dump_dir}/{$doc}.tmp", "{$dump_dir}/{$doc}");
+}
+
+// 與上一版的筆數差異，提醒資料有修正時要在 KNOWLEDGE.md 的「資料修正歷程」加一列
+if (isset($versions[1]) and $versions[1] != $version and file_exists("{$out_dir}/{$prefix}-manifest-{$versions[1]}.json")) {
+    $prev = json_decode(file_get_contents("{$out_dir}/{$prefix}-manifest-{$versions[1]}.json"), true);
+    error_log(sprintf("與上一版 %s 相比：%d → %d 筆（%+d）。若這次不只是例行補上新公告，請在 webdata/bulk/KNOWLEDGE.md「資料修正歷程」加一列",
+        $versions[1], $prev['notices_included'] ?? 0, $stats['included'], $stats['included'] - ($prev['notices_included'] ?? 0)));
+} else {
+    error_log("{$period} 沒有上一版可比較。若這是資料修正，請在 webdata/bulk/KNOWLEDGE.md「資料修正歷程」加一列");
+}
 error_log(sprintf("完成 %s：%d 筆中放入 %d 筆，排除 %s，耗時 %.1f 分鐘", $period, $stats['total'], $stats['included'],
     json_encode($stats['excluded'], JSON_UNESCAPED_UNICODE), (microtime(true) - $started) / 60));
