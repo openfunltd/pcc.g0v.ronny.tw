@@ -1897,8 +1897,8 @@
                     {
                         "name": "unit_id",
                         "in": "query",
-                        "description": "機關代碼",
-                        "required": true,
+                        "description": "機關代碼。可省略：只給 job_number 時，若只有一個機關用這個案號就直接回傳該案公告；有多個機關時 records 為空、matched_units 列出各機關（機關名稱、公告數、最新標案名稱、tender_api_url）供選擇",
+                        "required": false,
                         "schema": {
                             "type": "string"
                         },
@@ -2099,7 +2099,7 @@
                         }
                     },
                     "400": {
-                        "description": "缺少 unit_id 或 job_number（error_code: missing_parameter）"
+                        "description": "缺少 job_number（error_code: missing_parameter）"
                     },
                     "404": {
                         "description": "查無資料（error_code: unit_not_found 或 tender_not_found）；同一案號出現在其他機關時，matched_units 會列出 unit_id 與 tender_api_url"

@@ -1464,7 +1464,7 @@ class ApiController extends Pix_Controller
      * 列出某個標案代碼的公告詳細資料 API
      * @OA\Get(
      *   path="/api/tender", summary="列出某個標案代碼的公告詳細資料 API", description="列出某個標案代碼的公告詳細資料 API",
-     *   @OA\Parameter( name="unit_id", in="query", description="機關代碼", required=true, @OA\Schema(type="string"), example="A.41" ),
+     *   @OA\Parameter( name="unit_id", in="query", description="機關代碼。可省略：只給 job_number 時，若只有一個機關用這個案號就直接回傳該案公告；有多個機關時 records 為空、matched_units 列出各機關（機關名稱、公告數、最新標案名稱、tender_api_url）供選擇", required=false, @OA\Schema(type="string"), example="A.41" ),
      *   @OA\Parameter( name="job_number", in="query", description="標案代碼", required=true, @OA\Schema(type="string"), example="ndc109050" ),
      *   @OA\Response( response="200", description="列出某個標案代碼的公告詳細資料 API",
      *     @OA\JsonContent( type="object",
@@ -1521,7 +1521,7 @@ class ApiController extends Pix_Controller
      *       ),
      *     ),
      *   ),
-     *   @OA\Response( response="400", description="缺少 unit_id 或 job_number（error_code: missing_parameter）" ),
+     *   @OA\Response( response="400", description="缺少 job_number（error_code: missing_parameter）" ),
      *   @OA\Response( response="404", description="查無資料（error_code: unit_not_found 或 tender_not_found）；同一案號出現在其他機關時，matched_units 會列出 unit_id 與 tender_api_url" ),
      * )
      */
@@ -1533,9 +1533,49 @@ class ApiController extends Pix_Controller
         ]);
         $oid = trim(strval($_GET['unit_id'] ?? ''));
         $job_number = trim(strval($_GET['job_number'] ?? ''));
-        if ($oid === '' or $job_number === '') {
+        if ($job_number === '') {
             $this->_errorResponse(400, 'missing_parameter',
-                'unit_id（機關代碼）與 job_number（標案案號）都是必填參數。可以從 searchbytitle、listbyunit 等 API 回傳的 unit_id、job_number 或 tender_api_url 取得正確的值。');
+                'job_number（標案案號）是必填參數；unit_id（機關代碼）建議一起帶，不帶時會列出所有用這個案號的機關。可以從 searchbytitle、listbyunit 等 API 回傳的 unit_id、job_number 或 tender_api_url 取得正確的值。');
+        }
+
+        // 只給案號：案號只在同一機關內唯一，先找出用這個案號的機關（走 entity_jobnumber_oid 索引）
+        if ($oid === '') {
+            $db = Entity::getDb();
+            $matched = array();
+            $res = $db->query(sprintf("SELECT oid, count(*) AS announcements, min(date) AS first_date, max(date) AS last_date,
+                (array_agg(brief->>'title' ORDER BY date DESC))[1] AS title
+                FROM entity WHERE job_number = %s GROUP BY oid ORDER BY max(date) DESC LIMIT 51",
+                $db->quoteWithColumn('', $job_number)));
+            while ($row = $res->fetch_assoc()) {
+                $unit = Unit::find($row['oid']);
+                $matched[] = array(
+                    'unit_id' => $row['oid'],
+                    'unit_name' => $unit ? $unit->name : null,
+                    'announcements' => intval($row['announcements']),
+                    'first_date' => $row['first_date'],
+                    'last_date' => $row['last_date'],
+                    'title' => $row['title'],
+                    'tender_api_url' => $this->base . '/api/tender?unit_id=' . urlencode($row['oid']) . '&job_number=' . urlencode($job_number),
+                );
+            }
+            if (!$matched) {
+                $this->_errorResponse(404, 'tender_not_found', sprintf('沒有任何機關有標案案號 job_number=%s 的公告。不確定案號時可以改用 searchbytitle 依標案名稱搜尋。', $job_number));
+            }
+            if (count($matched) > 1) {
+                $truncated = count($matched) > 50;
+                $matched = array_slice($matched, 0, 50);
+                $result = new StdClass;
+                $result->message = sprintf('有%s個機關使用標案案號 %s（案號只在同一機關內唯一），請依 matched_units 的機關名稱與標案名稱選一個，改用它的 tender_api_url 查詢完整公告。',
+                    $truncated ? ' 超過 50 ' : ' ' . count($matched) . ' ', $job_number);
+                $result->matched_units = $matched;
+                $result->records = array();
+                OpenFunAPIHelper::apiDone([
+                    'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
+                    'count' => 0,
+                ]);
+                return $this->json($result);
+            }
+            $oid = $matched[0]['unit_id'];
         }
 
         $entities = Entity::search(array('oid' => $oid, 'job_number' => $job_number))->order('date ASC')->toRowArray();

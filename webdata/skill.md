@@ -37,10 +37,25 @@ curl -s -X POST https://data.openfun.tw/api/v1/auth/token \
 
 禁止用 WebFetch 抓 HTML 頁面，請直接呼叫 API。
 
+## 從哪裡開始找（依手上的線索選端點）
+
+**個別標案不在歐噴的 `openfun_search` 索引裡**：用案號或標案名稱呼叫 `openfun_search` 一定是 0 筆，請直接呼叫本 API 的端點（透過 MCP 時用 `openfun_api_call`，slug `tw.openfun~api~procurement`）。
+
+| 手上有什麼 | 先呼叫 | 說明 |
+|---|---|---|
+| 標案案號（不知道機關） | `/api/tender?job_number=案號` | 只有一個機關用這個案號時直接回傳全部公告；多個機關時 `records` 為空，`matched_units` 列出各機關的名稱、公告數、最新標案名稱與 `tender_api_url`，選一個再查 |
+| 機關代碼 + 案號 | `/api/tender?unit_id=…&job_number=…` | 回傳這個標案歷次公告的完整內容（`detail`） |
+| 標案名稱或關鍵字 | `/api/searchbytitle?query=…` | 回傳每筆公告的 `unit_id`、`job_number` 與 `tender_api_url`，再用 `tender` 看完整內容 |
+| 機關名稱 | `/api/unit` 查代碼，或 `/api/listbyunit?unit_name=…` | `unit_id` 是點號分隔的機關代碼，不是名稱 |
+| 廠商名稱或統編 | `/api/searchbycompanyname`、`/api/searchbycompanyid` | |
+| 某一天的公告 | `/api/listbydate?date=YYYYMMDD` | |
+
+**公告頁面上的任何欄位都查得到**：例如「是否已辦理公開閱覽」在 `tender` 回傳的 `detail` 裡（`招標資料:是否已辦理公開閱覽`），列表類端點也可以加 `columns[]=招標資料:是否已辦理公開閱覽` 一起帶出。**公開閱覽文件本身的內容**（招標文件、規格書）本 API 沒有提供。
+
 ## ⚠️ 資料涵蓋範圍與查詢眉角
 
 - **query 等參數含中文/非 ASCII 字元時，一定要做 URL encode，不要把原始字串直接接在雙引號 URL 裡給 curl**：`curl "...?query=威智精密股份有限公司"` 這種寫法，curl 不會自動幫你編碼，未編碼的原始 UTF-8 位元組在 HTTP request line 裡是不合法的，伺服器會直接判定為 malformed request 並關閉連線——你會收到**完全空白、沒有任何錯誤訊息**的回應，很難排查。正確寫法是用 `curl -G --data-urlencode "query=威智精密股份有限公司" URL`（範例見下方）。
-- **資料涵蓋起始日**：「刊登公報」類公告從 2010-01-02 開始，「不刊登公報」類公告從 2012-06-19 開始，更早期的標案不在資料庫內。
+- **資料涵蓋起始日**：最早一筆公告是 1999-01-21；1999 年只有招標階段的公告，決標公告從 2000-03 起。部分公告類型（無法決標、拒絕往來廠商、財物變賣等）2010 年才開始有。
 - **`unit_id` 是機關代碼，不是機關名稱**：呼叫 `listbyunit` / `tender` 前，建議先呼叫 `/api/unit` 或用 `searchbycompanyname`/`searchbytitle` 結果裡的 `unit_id` 取得正確代碼（格式類似 `3.76.53.97.30` 這種點號分隔的階層代碼），不要自己猜代碼。`listbyunit` 也可以改用 `unit_name` 以機關名稱前綴查（例如 `彰化縣政府` 會比對到 `彰化縣政府建設處` 等各處），但名稱前綴只看名稱，縣立學校等名稱不同的下屬機關不會被比對到；要列出整個機關體系請用 `unit_id` 加 `include_children=1`。
 - **標案系統的機關代碼常是改制前的舊代碼**：例如大陸委員會官方代碼是 `A43000000A`（`A.43`），標案卻掛在 `3.57`（行政院大陸委員會）；臺中市政府 `3.87` 改制前的標案在 `3.76.59`（舊臺中市政府）、`3.76.46`（臺中縣政府）。`listbyunit`/`unitstat` 的 `unit_id` 可以直接帶官方代碼，10 碼（`A43000000A`）或點號格式（`A.43`）都可以；官方代碼在標案系統沒有資料時，會依人事總處機關代碼表的改制紀錄一併查舊代碼，實際查詢的代碼列在回應的 `resolved_units`。
 - **縣市政府的「處」「局」多半沒有自己的機關代碼**：例如彰化縣政府各處的標案都掛在 `3.76.47 彰化縣政府` 底下，只能靠公告裡的「機關資料:單位名稱」（例如 `水利資源處`）區分。`listbyunit`/`unitstat` 用 `dept_name` 參數做前綴比對（`水利資源處` 也會比對到 `水利資源處水利工程科`），各機關實際有哪些單位名稱寫法，可以先用 `unitstat` 的 `dept_names` 清單查。
@@ -71,7 +86,7 @@ curl -s -X POST https://data.openfun.tw/api/v1/auth/token \
 | GET | `/api/listbydate` | 列出特定日期的標案公告列表 | `date`（必填，`YYYYMMDD`）、`columns[]`（選填） |
 | GET | `/api/listbyunit` | 列出特定機關的標案公告列表（依日期新到舊）。每筆另有 `dept_name`（機關資料:單位名稱）、`award_amount`（總決標金額）、`budget_amount`（預算金額），金額為整數（元），沒有或不公開時為 `null`；有帶 `unit_name` 時頂層另有 `matched_units`（比對到的機關清單） | `unit_id`（機關代碼，也可以帶人事總處 10 碼代碼，見上方說明）或 `unit_name`（機關名稱前綴，最多比對 500 個機關），至少帶一個，兩個都帶時只列 `unit_id` 範圍內（`include_children=1` 時含下屬機關）名稱符合前綴的機關；`include_children`（選填，`1` 時含下屬機關）、`date_from`/`date_to`（選填，`YYYYMMDD`，含當天）、`dept_name`（選填，機關資料:單位名稱前綴）、`type`（選填，公告類型完全比對，例如 `決標公告`）、`limit`（選填，1~1000，預設 1000）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/unitstat` | 機關標案統計：各年度標案數（以 `job_number` 去重）/公告數/決標件數/決標金額、得標廠商排行（統編、名稱、件數、金額）、範圍內出現過的單位名稱與件數 | 範圍參數同 `listbyunit`（`unit_id`/`unit_name`/`include_children`/`dept_name`/`date_from`/`date_to`）；`top`（選填，得標廠商排行筆數 1~100，預設 20）、`winner_sort`（選填，`amount` 預設或 `count`）。決標件數、金額與得標廠商只計「決標公告」，不含更正決標公告與定期彙送；總決標金額不公開的件數另列在 `award_amount_unknown`。相同參數的結果會快取一天，`computed_at` 是實際計算時間 |
-| GET | `/api/tender` | 取得某個標案代碼的完整公告詳細資料（含歷次公告） | `unit_id`（必填）、`job_number`（必填，標案代碼）。缺參數回 `400`；查無資料回 `404`，`error_code` 為 `unit_not_found`（機關代碼不存在）或 `tender_not_found`（該機關沒有這個案號），若同一案號出現在其他機關，回應的 `matched_units` 會列出可改查的 `tender_api_url` |
+| GET | `/api/tender` | 取得某個標案代碼的完整公告詳細資料（含歷次公告） | `job_number`（必填，標案代碼）、`unit_id`（建議帶）。只帶 `job_number` 時：只有一個機關用這個案號就直接回傳；多個機關時回 `200`、`records` 為空，`matched_units` 列出各機關（`unit_name`、`announcements`、`first_date`/`last_date`、`title`、`tender_api_url`，最多 50 個）。缺 `job_number` 回 `400`；查無資料回 `404`，`error_code` 為 `unit_not_found`（機關代碼不存在）或 `tender_not_found`（沒有這個案號），若同一案號出現在其他機關，回應的 `matched_units` 會列出可改查的 `tender_api_url` |
 | GET | `/api/searchallspecialbudget` | 列出資料庫中所有特別預算名稱 | 無 |
 | GET | `/api/searchbyspecialbudget` | 搜尋特定特別預算底下的標案 | `query`（必填，特別預算精確名稱，見上方注意事項）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/searchbyrefusedvendor` 🔒需要 Token | 依公司名稱查詢是否曾有拒絕往來廠商名單公告記錄 | `query`（必填，公司名稱）、`page`（選填，預設 1）、`columns[]`（選填） |
