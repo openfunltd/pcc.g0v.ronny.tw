@@ -172,7 +172,10 @@ class ApiController extends Pix_Controller
 
     public function init()
     {
-        $this->base = (($_SERVER['HTTPS'] == 'on') ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'];
+        // 對外一律 https（前面有 gateway 做 TLS，容器內看到的是 http，照 $_SERVER['HTTPS'] 判斷會組出連不到的 http 網址）；只有本機測試用 http
+        $host = $_SERVER['HTTP_HOST'] ?? '';
+        $is_local = preg_match('#^(localhost|127\.|\[::1\])#', $host);
+        $this->base = ((($_SERVER['HTTPS'] ?? '') == 'on' or !$is_local) ? 'https://' : 'http://') . $host;
 
         // 帶 Authorization header 的 credentialed request 不能用 * ，要回傳具體 Origin
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
