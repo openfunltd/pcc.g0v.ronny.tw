@@ -79,7 +79,7 @@ curl -s -X POST https://data.openfun.tw/api/v1/auth/token \
 |------|------|------|------|
 | GET | `/api/` | 列出 API 列表 | 無 |
 | GET | `/api/getinfo` | 取得資料狀況（最新/最舊資料時間、公告總數） | 無 |
-| GET | `/api/unit` | 列出全部機關代碼對照（`{unit_id: 機關名稱}`） | 無 |
+| GET | `/api/unit` | 列出全部機關代碼對照（`{unit_id: 機關名稱}`）。每次呼叫只計 1 筆額度，建議抓一次快取在本機，不要每次查詢前都重抓 | 無 |
 | GET | `/api/searchbycompanyname` | 依公司名稱搜尋標案 | `query`（必填，公司名稱）、`page`（選填，預設 1）、`columns[]`（選填） |
 | GET | `/api/searchbycompanyid` | 依公司統一編號搜尋標案 | `query`（必填，統編）、`page`（選填）、`columns[]`（選填） |
 | GET | `/api/searchbytitle` | 依標案名稱搜尋標案 | `query`（必填，標案名稱，空白會被當 AND 切詞）、`page`（選填）、`columns[]`（選填） |

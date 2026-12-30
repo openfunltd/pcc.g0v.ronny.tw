@@ -1314,7 +1314,7 @@
         "/api/unit": {
             "get": {
                 "summary": "列出機關列表 API",
-                "description": "列出機關列表 API",
+                "description": "列出全部機關代碼對照。每次呼叫只計 1 筆額度（整份列表算一筆）；這是固定的參照資料，建議抓一次快取在本機，不要每次查詢前都重抓。",
                 "operationId": "bc2c3ae5b250c335357308c3aef4cf5e",
                 "responses": {
                     "200": {

@@ -1019,7 +1019,7 @@ class ApiController extends Pix_Controller
     /**
      *	列出機關列表 API
      *	@OA\Get(
-     *	  path="/api/unit", summary="列出機關列表 API", description="列出機關列表 API",
+     *	  path="/api/unit", summary="列出機關列表 API", description="列出全部機關代碼對照。每次呼叫只計 1 筆額度（整份列表算一筆）；這是固定的參照資料，建議抓一次快取在本機，不要每次查詢前都重抓。",
      *	  @OA\Response( response="200", description="列出機關列表 API",
      *	    @OA\JsonContent( type="object",
      *	      @OA\Property(property="unit_id_01", type="string", example="機關名稱１"),
@@ -1037,7 +1037,7 @@ class ApiController extends Pix_Controller
         $result = Unit::search(1)->toArray('name');
         OpenFunAPIHelper::apiDone([
             'size' => strlen(json_encode($result, JSON_UNESCAPED_UNICODE)),
-            'count' => count($result),
+            'count' => 1, // 整份機關列表是固定參照資料，只計 1 筆額度（否則 2 萬筆 ×25 一次就超過每日額度）
         ]);
         return $this->json($result);
     }
