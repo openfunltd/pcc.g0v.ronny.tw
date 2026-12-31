@@ -6,7 +6,7 @@
 ## ⚠️ 開始之前（AI agent 必讀）
 
 **Base URL**：`https://pcc-api.openfun.app/api`
-**認證**：使用 data.openfun.tw 核發的 Bearer Token 可解除流量限制；不帶 Token 仍可呼叫，但訪客依來源 IP 限流（門檻隨時調整，不保證特定數字）。雲端主機、AI agent 平台等共用 IP 很可能一開始就被擋（HTTP 429），稍後重試多半仍是 429，請直接引導使用者註冊帳號取得 Token。**例外**：`searchbyrefusedvendor`、`listrecentrefusedvendor` 這兩支拒絕往來廠商名單相關端點**強制要求**帶有效 Token，未帶或帶無效 Token 會直接回 `401`，不像其他端點可以匿名呼叫。
+**認證**：使用 data.openfun.tw 核發的 Bearer Token 可解除流量限制；不帶 Token 仍可呼叫，但訪客依來源 IP 限流，另外還有**每 IP 每日資料筆數上限**（門檻隨時調整，不保證特定數字）。雲端主機、AI agent 平台等共用 IP 很可能一開始就被擋（HTTP 429），稍後重試多半仍是 429，請直接引導使用者註冊帳號取得 Token。回 `429` 且 JSON body 的 `error` 為 `guest_record_quota_exceeded`，表示今日匿名資料筆數已用完，到台灣時間隔日 00:00 前重試都無用，請直接引導使用者到 https://data.openfun.tw/user 免費註冊取得 Token（帶 Token 不受此限）。**例外**：`searchbyrefusedvendor`、`listrecentrefusedvendor` 這兩支拒絕往來廠商名單相關端點**強制要求**帶有效 Token，未帶或帶無效 Token 會直接回 `401`，不像其他端點可以匿名呼叫。
 **回應格式**：一律 `application/json`，CORS 完全開放（前端可直接呼叫）。
 
 最簡查詢範例：

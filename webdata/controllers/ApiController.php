@@ -1,7 +1,8 @@
 <?php
 
 /**
- * @OA\Info(title="台灣政府採購公告 API", version="0.1")
+ * @OA\Info(title="台灣政府採購公告 API", version="0.1",
+ *   description="台灣政府採購公告 API。不帶 API 金鑰也可呼叫，但訪客有每 IP 速率限制與每 IP 每日資料筆數上限（門檻隨時調整），超過回 429（error=guest_record_quota_exceeded）；請至 https://data.openfun.tw/user 免費註冊取得金鑰。")
  */
 class ApiController extends Pix_Controller
 {

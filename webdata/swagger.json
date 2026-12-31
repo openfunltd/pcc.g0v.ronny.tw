@@ -2,7 +2,8 @@
     "openapi": "3.0.0",
     "info": {
         "title": "台灣政府採購公告 API",
-        "version": "0.1"
+        "version": "0.1",
+        "description": "台灣政府採購公告 API。不帶 API 金鑰也可呼叫，但訪客有每 IP 速率限制與每 IP 每日資料筆數上限（門檻隨時調整），超過回 429（error=guest_record_quota_exceeded）；請至 https://data.openfun.tw/user 免費註冊取得金鑰。"
     },
     "paths": {
         "/api/getinfo": {
@@ -31,6 +32,25 @@
                                         }
                                     },
                                     "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -74,6 +94,25 @@
                                         "description": "列出 API 列表"
                                     }
                                 ]
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -320,6 +359,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -362,6 +420,25 @@
                                         }
                                     },
                                     "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -597,6 +674,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -851,6 +947,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1105,6 +1220,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1307,6 +1441,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1333,6 +1486,25 @@
                                         }
                                     },
                                     "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1687,6 +1859,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1881,6 +2072,25 @@
                                         }
                                     },
                                     "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2103,6 +2313,25 @@
                     },
                     "404": {
                         "description": "查無資料（error_code: unit_not_found 或 tender_not_found）；同一案號出現在其他機關時，matched_units 會列出 unit_id 與 tender_api_url"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2254,6 +2483,25 @@
                     },
                     "401": {
                         "description": "缺少或無效的歐噴 token"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2355,6 +2603,25 @@
                     },
                     "400": {
                         "description": "參數錯誤，例如 columns[] 超過上限或使用正規表示式（回應含 error_code 與 message）"
+                    },
+                    "429": {
+                        "description": "超過使用限制。依 JSON body 的 `error` 區分：`guest_record_quota_exceeded` = 未帶 API 金鑰的訪客，今日資料筆數已達上限，重試無用，請至 https://data.openfun.tw/user 免費註冊取得金鑰；`record_quota_exceeded` = 帶金鑰的帳號今日資料筆數已達會員等級上限。兩者都有 `Retry-After`（到台灣時間隔日 00:00）。沒有 JSON body 的 429 是訪客的短時間速率限制，稍候再試。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "guest_record_quota_exceeded"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 },
                 "parameters": [

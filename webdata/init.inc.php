@@ -27,6 +27,10 @@ if (getenv('DATABASE_URL')) {
 Pix_Table::addStaticResultSetHelper('Pix_Array_Volume');
 
 OpenFunAPIHelper::setUsageLogPath('/srv/data/pcc-api.openfun.app/usage');
+// 訪客（無 token）每日資料筆數上限：數字放在設定檔（GUEST_RECORD_QUOTA），不寫進程式碼；沒設定就不限
+if (getenv('GUEST_RECORD_QUOTA')) {
+    OpenFunAPIHelper::setGuestRecordQuota(intval(getenv('GUEST_RECORD_QUOTA')), '/tmp/pcc-api-guest-quota');
+}
 // portal MCP 轉送的請求：驗證 X-Internal-Secret 後，usage log 記呼叫端 IP（via=portal-mcp）
 // 沒設定 VERIFY_TOKEN_SECRET 時不啟用（getenv 回 false，直接傳給 setInternalSecret 會 TypeError）
 if (getenv('VERIFY_TOKEN_SECRET')) {
